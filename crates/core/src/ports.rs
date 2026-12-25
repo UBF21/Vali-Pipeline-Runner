@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::plan::ExecutionPlan;
+use crate::plan::{ExecutionPlan, Omitted, PlanError};
+use crate::spec::PipelineSpec;
 
 pub trait ExecutionEngine {
     fn run(&self, plan: &ExecutionPlan, context: &RunContext, on_event: &EventSink) -> Result<RunReport, EngineError>;
@@ -18,6 +19,8 @@ pub type EventSink<'a> = dyn Fn(RunEvent) + Sync + 'a;
 pub struct RunContext {
     pub repo: PathBuf,
     pub jobs: usize,
+    /// Si se indica, el motor falla en lugar de probar otro commit.
+    pub commit: Option<String>,
     pub cancel: Arc<AtomicBool>,
 }
 
@@ -101,3 +104,57 @@ impl RunReport {
         self.stages.iter().any(|s| s.status == StageStatus::Cancelled)
     }
 }
+
+/// Traduce el spec a los archivos nativos de un proveedor de CI.
+pub trait PipelineDialect {
+    fn render(&self, spec: &PipelineSpec) -> Result<Rendered, DialectError>;
+}
+
+#[derive(Debug, Clone)]
+pub struct Rendered {
+    pub files: Vec<RenderedFile>,
+    pub omitted: Vec<Omitted>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderedFile {
+    /// Relativa a la raíz del repo, con `/`.
+    pub path: String,
+    pub content: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum DialectError {
+    #[error(transparent)]
+    Plan(PlanError),
+    /// V16.
+    #[error("error V16: {0}")]
+    Unsupported(String),
+}
+
+/// Lo que se necesita del servidor de git, aparte de generar archivos.
+pub trait RepoProvider {
+    fn pull_request(&self, number: u64) -> Result<PullRequest, RepoError>;
+    fn set_status(&self, sha: &str, state: CommitState, context: &str, description: &str) -> Result<(), RepoError>;
+    fn variable(&self, name: &str) -> Result<Option<String>, RepoError>;
+    /// Vacío si la rama no está protegida.
+    fn required_checks(&self, branch: &str) -> Result<Vec<String>, RepoError>;
+}
+
+#[derive(Debug, Clone)]
+pub struct PullRequest {
+    pub head_sha: String,
+    pub from_fork: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitState {
+    Pending,
+    Success,
+    Failure,
+    Error,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct RepoError(pub String);

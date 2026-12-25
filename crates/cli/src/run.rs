@@ -1,0 +1,120 @@
+//! `run`: compila, ejecuta con Docker y, con `--pr`, publica el resultado.
+
+use std::path::Path;
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use vali_core::plan::{ExecutionPlan, compile};
+use vali_core::ports::{ExecutionEngine, RunContext, RunReport};
+use vali_core::spec::{Event, PipelineSpec};
+use vali_dialect_github::GhCli;
+use vali_execution_docker::DockerEngine;
+
+use crate::pr::{Check, Outcome, check_pull_request};
+use crate::reporter::Reporter;
+use crate::{Exit, Location, RunArgs, engine_exit, load_spec};
+
+pub fn run(location: &Location, args: &RunArgs) -> Result<Exit, Exit> {
+    let spec = load_spec(&location.spec_path())?;
+    let event = if args.pr.is_some() { Event::PullRequest } else { args.event.into() };
+    let plan = compile(&spec, event).map_err(|e| {
+        eprintln!("{e}");
+        Exit::InvalidSpec
+    })?;
+    let Some(number) = args.pr else {
+        if !spec_is_committed(location) {
+            println!("! el spec tiene cambios sin commit y se usa tal como está en la carpeta");
+        }
+        return execute(location, args, &plan, None).map(|report| exit_of(&report));
+    };
+    publish(location, args, &spec, &plan, number)
+}
+
+fn publish(
+    location: &Location,
+    args: &RunArgs,
+    spec: &PipelineSpec,
+    plan: &ExecutionPlan,
+    number: u64,
+) -> Result<Exit, Exit> {
+    // El estado habla del commit: el spec que se ejecuta tiene que ser el de ese commit
+    if !spec_is_committed(location) {
+        eprintln!("El spec tiene cambios sin commit; no se publica un estado con él.");
+        return Err(Exit::Refused);
+    }
+    let sha = git(&location.repo, &["rev-parse", "HEAD"]).ok_or_else(|| {
+        eprintln!("no hay un commit que probar en {}", location.repo.display());
+        Exit::NotReady
+    })?;
+    let context = spec.policy.status_context.as_deref().unwrap_or("ci-ok (local)");
+    let check = Check { number, local_sha: &sha, context, allow_forks: spec.policy.allow_forks };
+    let provider = GhCli { repo: location.repo.clone() };
+    check_pull_request(&provider, &check, || {
+        let report = execute(location, args, plan, Some(sha.clone()))?;
+        let exit = exit_of(&report);
+        Ok(Outcome { exit, description: describe(exit, &sha, plan) })
+    })
+}
+
+fn describe(exit: Exit, sha: &str, plan: &ExecutionPlan) -> String {
+    let result = match exit {
+        Exit::Success => "correcto",
+        Exit::PipelineFailed => "falló",
+        _ => "no terminó",
+    };
+    let omitted: Vec<&str> = plan.omitted.iter().map(|o| o.stage.as_str()).collect();
+    let omitted = if omitted.is_empty() { String::new() } else { format!("; sin ejecutar: {}", omitted.join(", ")) };
+    format!("CI local {result} ({sha:.7}){omitted}")
+}
+
+fn execute(
+    location: &Location,
+    args: &RunArgs,
+    plan: &ExecutionPlan,
+    commit: Option<String>,
+) -> Result<RunReport, Exit> {
+    let context = RunContext { repo: location.repo.clone(), jobs: args.jobs, commit, cancel: cancel_on_ctrl_c()? };
+    let reporter = Reporter::new(args.verbose);
+    let report = DockerEngine.run(plan, &context, &|event| reporter.show(event)).map_err(engine_exit)?;
+    reporter.summary(&report, &plan.omitted);
+    Ok(report)
+}
+
+fn exit_of(report: &RunReport) -> Exit {
+    match (report.cancelled(), report.succeeded()) {
+        (true, _) => Exit::Cancelled,
+        (false, true) => Exit::Success,
+        (false, false) => Exit::PipelineFailed,
+    }
+}
+
+fn git(repo: &Path, args: &[&str]) -> Option<String> {
+    let output = Command::new("git").arg("-C").arg(repo).args(args).output().ok()?;
+    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// El spec está en git y sin cambios.
+fn spec_is_committed(location: &Location) -> bool {
+    let Ok(spec) = std::path::absolute(location.spec_path()) else { return false };
+    let spec = spec.to_string_lossy();
+    git(&location.repo, &["ls-files", "--error-unmatch", "--", &spec]).is_some()
+        && git(&location.repo, &["status", "--porcelain", "--", &spec]).is_some_and(|changes| changes.is_empty())
+}
+
+fn cancel_on_ctrl_c() -> Result<Arc<AtomicBool>, Exit> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let signal = cancel.clone();
+    let handler = move || {
+        if signal.swap(true, Ordering::SeqCst) {
+            eprintln!("Salida forzada. Usa `vali-pipeline clean` para borrar los restos.");
+            std::process::exit(Exit::Cancelled as i32);
+        }
+        eprintln!("\nCancelando y limpiando... (Ctrl+C otra vez para salir ya)");
+    };
+    ctrlc::set_handler(handler).map_err(|e| {
+        eprintln!("no se pudo preparar la cancelación con Ctrl+C: {e}");
+        Exit::NotReady
+    })?;
+    Ok(cancel)
+}

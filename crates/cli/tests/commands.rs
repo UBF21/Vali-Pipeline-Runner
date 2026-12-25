@@ -38,3 +38,27 @@ fn a_missing_spec_exits_with_2() {
     let output = vali(&["validate", "--spec", "no-existe.json"]);
     assert_eq!(output.status.code(), Some(2));
 }
+
+#[test]
+fn generate_writes_files_that_check_accepts_until_they_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().to_str().unwrap().to_owned();
+    let spec = example().to_str().unwrap().to_owned();
+    let generate = |extra: &[&str]| {
+        let mut args = vec!["generate", "--repo", &repo, "--spec", &spec];
+        args.extend_from_slice(extra);
+        vali(&args).status.code()
+    };
+    assert_eq!(generate(&[]), Some(0));
+    assert_eq!(generate(&["--check"]), Some(0));
+
+    let workflow = dir.path().join(".github/workflows/vali-pipeline.yml");
+    let stale = dir.path().join(".vali-pipeline/generated/viejo.sh");
+    std::fs::copy(&workflow, &stale).unwrap();
+    assert_eq!(generate(&["--check"]), Some(1));
+    assert_eq!(generate(&[]), Some(0));
+    assert!(!stale.exists());
+
+    std::fs::write(&workflow, "name: escrito a mano\n").unwrap();
+    assert_eq!(generate(&[]), Some(3), "no pisa un archivo ajeno");
+}

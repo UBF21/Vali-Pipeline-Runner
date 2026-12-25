@@ -14,6 +14,7 @@ clap = { version = "4.6", features = ["derive"] }
 ctrlc = { version = "3.5", features = ["termination"] }
 fs4 = "1"
 vali-core.workspace = true
+vali-dialect-github.workspace = true
 vali-execution-docker.workspace = true
 
 [dev-dependencies]

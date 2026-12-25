@@ -412,6 +412,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vali-dialect-github"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "vali-core",
+]
+
+[[package]]
 name = "vali-execution-docker"
 version = "0.1.0"
 dependencies = [
@@ -430,6 +438,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "vali-core",
+ "vali-dialect-github",
  "vali-execution-docker",
 ]
 

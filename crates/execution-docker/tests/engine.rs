@@ -56,7 +56,7 @@ fn run_in(repo: &Path, stages: Value, cancel: Arc<AtomicBool>) -> Result<Run, En
         "images": [{ "name": "app" }], "stages": stages });
     let plan = compile(&PipelineSpec::from_json(&spec.to_string()).unwrap(), Event::Push).unwrap();
     let events = Mutex::new(Vec::new());
-    let context = RunContext { repo: repo.to_owned(), jobs: 2, cancel };
+    let context = RunContext { repo: repo.to_owned(), jobs: 2, commit: None, cancel };
     let report = DockerEngine.run(&plan, &context, &|e| events.lock().unwrap().push(e))?;
     Ok(Run { report, events: events.into_inner().unwrap() })
 }

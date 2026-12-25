@@ -1,0 +1,81 @@
+//! `generate`: escribe los archivos del proveedor. Con `--check`, solo dice si están al día.
+
+use std::path::{Path, PathBuf};
+
+use vali_core::ports::{PipelineDialect, RenderedFile};
+use vali_core::spec::PipelineSpec;
+use vali_dialect_github::{GENERATED_DIR, GithubActions, HEADER};
+
+use crate::Exit;
+
+pub fn run(repo: &Path, spec: &PipelineSpec, check: bool) -> Result<Exit, Exit> {
+    let rendered = GithubActions.render(spec).map_err(|e| {
+        eprintln!("{e}");
+        Exit::InvalidSpec
+    })?;
+    rendered.omitted.iter().for_each(|o| println!("- {}: no se genera, {}", o.stage, o.reason));
+    let stale = stale(repo, &rendered.files);
+    if check {
+        return Ok(verify(repo, &rendered.files, &stale));
+    }
+    write(repo, &rendered.files, &stale).map_err(|e| {
+        eprintln!("{e}");
+        Exit::NotReady
+    })?;
+    println!("Generados {} archivos; borrados {} que sobraban.", rendered.files.len(), stale.len());
+    Ok(Exit::Success)
+}
+
+fn verify(repo: &Path, files: &[RenderedFile], stale: &[PathBuf]) -> Exit {
+    // Git puede haber puesto CRLF en la carpeta; eso no es un cambio
+    let current = |f: &&RenderedFile| {
+        std::fs::read_to_string(repo.join(&f.path)).is_ok_and(|text| text.replace("\r\n", "\n") == f.content)
+    };
+    let outdated: Vec<&str> = files.iter().filter(|f| !current(f)).map(|f| f.path.as_str()).collect();
+    outdated.iter().for_each(|path| println!("desactualizado: {path}"));
+    stale.iter().for_each(|path| println!("sobra: {}", path.display()));
+    if outdated.is_empty() && stale.is_empty() {
+        println!("Los archivos generados corresponden al spec.");
+        return Exit::Success;
+    }
+    println!("Ejecuta `vali-pipeline generate` y haz commit.");
+    Exit::PipelineFailed
+}
+
+fn write(repo: &Path, files: &[RenderedFile], stale: &[PathBuf]) -> Result<(), String> {
+    let failed = |path: &Path, e: std::io::Error| format!("{}: {e}", path.display());
+    // Un archivo ajeno con el mismo nombre no se pisa
+    if let Some(file) = files.iter().find(|f| is_foreign(&repo.join(&f.path))) {
+        return Err(format!("{} existe y no lo generó vali-pipeline; muévelo antes", file.path));
+    }
+    for file in files {
+        let path = repo.join(&file.path);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| failed(parent, e))?;
+        }
+        std::fs::write(&path, &file.content).map_err(|e| failed(&path, e))?;
+    }
+    stale.iter().try_for_each(|path| std::fs::remove_file(path).map_err(|e| failed(path, e)))
+}
+
+fn is_foreign(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|text| !text.starts_with(HEADER))
+}
+
+/// Scripts generados antes que ya no corresponden a ningún paso.
+fn stale(repo: &Path, files: &[RenderedFile]) -> Vec<PathBuf> {
+    let wanted: Vec<PathBuf> = files.iter().map(|f| repo.join(&f.path)).collect();
+    let mut found = Vec::new();
+    let mut pending = vec![repo.join(GENERATED_DIR)];
+    while let Some(dir) = pending.pop() {
+        for path in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found.retain(|path| !wanted.contains(path) && !is_foreign(path));
+    found
+}

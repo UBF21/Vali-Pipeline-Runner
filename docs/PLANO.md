@@ -137,6 +137,7 @@ La primera corrida necesita red para imágenes y dependencias; las siguientes de
 - **Estado del PR:** `run --pr <n>` prueba el commit cabeza del PR y publica `ci-ok (local)`.
 - **Protección de rama:** GitHub cuenta como correcto un job omitido por `if`. En modo local hay que exigir `ci-ok (local)`, no `ci-ok`; si no, un PR podría pasar sin CI. `doctor` lo comprueba.
 - **Límite de confianza:** quien pueda escribir en el repo puede publicar ese estado. Es aceptable en equipos pequeños.
+- **Plan de GitHub:** en un repo privado sin GitHub Pro o Team no hay protección de ramas (comprobado con la API de GitHub). El estado se ve en el PR, pero nada impide el merge.
 
 ## 6. Despliegue
 
@@ -243,7 +244,7 @@ Ninguno bloquea la etapa 0.1.
 
 | Punto | Se comprueba en |
 |---|---|
-| GitHub ejecuta workflows en el repo de prueba | Inicio de 0.2 |
+| El workflow generado da en GitHub el mismo resultado que en local (pasa `actionlint`; falta subirlo) | Cierre de 0.2 |
 | Un contenedor de Docker Desktop alcanza la VPS por la VPN | Inicio de 0.5 |
 | Permisos de la llave SSH al entrar al contenedor desde Windows | Inicio de 0.5 |
 | Cómo pasar la sesión de `az` de Windows al contenedor | Inicio de 0.6 |

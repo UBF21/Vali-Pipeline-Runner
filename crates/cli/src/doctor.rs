@@ -3,9 +3,11 @@
 use std::path::Path;
 use std::process::Command;
 
+use vali_core::spec::PipelineSpec;
+use vali_dialect_github::GhCli;
 use vali_execution_docker::check_daemon;
 
-use crate::{Exit, load_spec};
+use crate::{Exit, load_spec, protection};
 
 const GIB: u64 = 1024 * 1024 * 1024;
 const MIN_DISK_GIB: u64 = 5;
@@ -18,12 +20,13 @@ enum Check {
 }
 
 pub fn run(repo: &Path, spec: &Path) -> Exit {
-    let checks: [(&str, Check); 5] = [
+    let checks: [(&str, Check); 6] = [
         ("Repositorio", repository(repo)),
         ("Plataforma", platform(repo)),
         ("Docker", docker()),
         ("Disco", disk(repo)),
         ("Spec", spec_file(spec)),
+        ("Protección de ramas", branch_protection(repo, spec)),
     ];
     let mut ready = true;
     for (name, check) in checks {
@@ -87,5 +90,17 @@ fn spec_file(path: &Path) -> Check {
     match load_spec(path) {
         Ok(_) => Check::Ok("válido".into()),
         Err(_) => Check::Fail("tiene los errores indicados arriba".into()),
+    }
+}
+
+/// Solo avisa: sin GitHub, sin `gh` o sin permisos, el resto funciona igual.
+fn branch_protection(repo: &Path, spec: &Path) -> Check {
+    let is_github = git(repo, &["remote", "get-url", "origin"]).is_some_and(|url| url.contains("github.com"));
+    let spec = std::fs::read_to_string(spec).ok().and_then(|text| PipelineSpec::from_json(&text).ok());
+    let (true, Some(spec)) = (is_github, spec) else { return Check::Ok("no aplica".into()) };
+    match protection::warnings(&GhCli { repo: repo.to_owned() }, &spec) {
+        Ok(warnings) if warnings.is_empty() => Check::Ok("concuerda con el modo de CI".into()),
+        Ok(warnings) => Check::Warning(warnings.join("; ")),
+        Err(e) => Check::Warning(format!("no se pudo consultar: {e}")),
     }
 }

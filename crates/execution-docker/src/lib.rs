@@ -32,6 +32,9 @@ impl ExecutionEngine for DockerEngine {
         let resources = RunResources::new();
         on_event(RunEvent::Preparing("Copiando el commit".into()));
         let source = source::load(&context.repo, &image, &resources, watch)?;
+        if context.commit.as_ref().is_some_and(|commit| *commit != source.sha) {
+            return Err(EngineError::Environment("HEAD cambió antes de copiar el commit".into()));
+        }
         source.warnings.iter().for_each(|w| on_event(RunEvent::Warning(w.clone())));
         for artifact in plan.stages.iter().flat_map(|s| &s.produces) {
             resources.create_volume(&resources.name("art", &artifact.name))?;

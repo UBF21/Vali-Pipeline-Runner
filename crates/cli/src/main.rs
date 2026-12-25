@@ -1,25 +1,25 @@
 //! `vali-pipeline`: capa de presentación. Traduce argumentos, muestra resultados y decide el código de salida.
 
 mod doctor;
+mod generate;
+mod pr;
+mod protection;
 mod reporter;
+mod run;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use vali_core::plan::compile;
-use vali_core::ports::{EngineError, ExecutionEngine, RunContext};
+use vali_core::ports::EngineError;
 use vali_core::spec::{Event, PipelineSpec};
 use vali_core::validate::{has_errors, validate};
-use vali_execution_docker::{DockerEngine, clean_leftovers, lock_for_cleaning};
-
-use reporter::Reporter;
+use vali_execution_docker::{clean_leftovers, lock_for_cleaning};
 
 const SPEC_PATH: &str = ".vali-pipeline/spec.json";
 
 /// Códigos de salida (PLANO.md, sección 10).
+#[derive(Debug, Clone, Copy)]
 pub enum Exit {
     Success = 0,
     PipelineFailed = 1,
@@ -66,6 +66,12 @@ enum Command {
     Validate,
     /// Ejecuta el commit actual con Docker
     Run(RunArgs),
+    /// Escribe el workflow de GitHub y sus scripts
+    Generate {
+        /// Solo comprueba que estén al día
+        #[arg(long)]
+        check: bool,
+    },
     /// Comprueba que la máquina y el repo estén listos
     Doctor,
     /// Borra restos de corridas interrumpidas
@@ -90,6 +96,9 @@ struct RunArgs {
     /// Muestra toda la salida en vivo
     #[arg(long)]
     verbose: bool,
+    /// Prueba la cabeza de este PR y publica el resultado como estado del commit
+    #[arg(long, conflicts_with = "event")]
+    pr: Option<u64>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -116,7 +125,10 @@ fn main() -> ExitCode {
             println!("El spec es válido.");
             Exit::Success
         }),
-        Command::Run(args) => run(&cli.location, args),
+        Command::Run(args) => run::run(&cli.location, args),
+        Command::Generate { check } => {
+            load_spec(&cli.location.spec_path()).and_then(|spec| generate::run(&cli.location.repo, &spec, *check))
+        }
         Command::Doctor => Ok(doctor::run(&cli.location.repo, &cli.location.spec_path())),
         Command::Clean { cache, force } => clean(*cache, *force),
     };
@@ -134,55 +146,6 @@ fn load_spec(path: &Path) -> Result<PipelineSpec, Exit> {
     let findings = validate(&spec);
     findings.iter().for_each(|f| eprintln!("{f}"));
     if has_errors(&findings) { Err(Exit::InvalidSpec) } else { Ok(spec) }
-}
-
-fn run(location: &Location, args: &RunArgs) -> Result<Exit, Exit> {
-    let spec = load_spec(&location.spec_path())?;
-    let plan = compile(&spec, args.event.into()).map_err(|e| {
-        eprintln!("{e}");
-        Exit::InvalidSpec
-    })?;
-    warn_uncommitted_spec(location);
-    let context = RunContext { repo: location.repo.clone(), jobs: args.jobs, cancel: cancel_on_ctrl_c()? };
-    let reporter = Reporter::new(args.verbose);
-    let report = DockerEngine.run(&plan, &context, &|event| reporter.show(event)).map_err(engine_exit)?;
-    reporter.summary(&report, &plan.omitted);
-    Ok(match (report.cancelled(), report.succeeded()) {
-        (true, _) => Exit::Cancelled,
-        (false, true) => Exit::Success,
-        (false, false) => Exit::PipelineFailed,
-    })
-}
-
-/// El código sale del commit, pero el spec se lee de la carpeta: se avisa si no coinciden.
-fn warn_uncommitted_spec(location: &Location) {
-    let Ok(spec) = std::path::absolute(location.spec_path()) else { return };
-    let status = std::process::Command::new("git")
-        .arg("-C")
-        .arg(&location.repo)
-        .args(["status", "--porcelain", "--"])
-        .arg(spec)
-        .output();
-    if status.is_ok_and(|s| s.status.success() && !s.stdout.is_empty()) {
-        println!("! el spec tiene cambios sin commit y se usa tal como está en la carpeta");
-    }
-}
-
-fn cancel_on_ctrl_c() -> Result<Arc<AtomicBool>, Exit> {
-    let cancel = Arc::new(AtomicBool::new(false));
-    let signal = cancel.clone();
-    let handler = move || {
-        if signal.swap(true, Ordering::SeqCst) {
-            eprintln!("Salida forzada. Usa `vali-pipeline clean` para borrar los restos.");
-            std::process::exit(Exit::Cancelled as i32);
-        }
-        eprintln!("\nCancelando y limpiando... (Ctrl+C otra vez para salir ya)");
-    };
-    ctrlc::set_handler(handler).map_err(|e| {
-        eprintln!("no se pudo preparar la cancelación con Ctrl+C: {e}");
-        Exit::NotReady
-    })?;
-    Ok(cancel)
 }
 
 fn clean(cache: bool, force: bool) -> Result<Exit, Exit> {
