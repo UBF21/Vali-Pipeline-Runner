@@ -4,4 +4,5 @@ pub mod plan;
 pub mod ports;
 pub mod scheduler;
 pub mod spec;
+pub mod templates;
 pub mod validate;

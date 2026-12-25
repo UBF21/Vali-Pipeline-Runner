@@ -1,7 +1,9 @@
 //! `vali-pipeline`: capa de presentación. Traduce argumentos, muestra resultados y decide el código de salida.
 
+mod detect;
 mod doctor;
 mod generate;
+mod init;
 mod pr;
 mod protection;
 mod reporter;
@@ -62,6 +64,23 @@ impl Location {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Mira el repo y escribe un spec con las comprobaciones que tienen sentido
+    Init {
+        /// Acepta todas las propuestas sin preguntar
+        #[arg(long)]
+        yes: bool,
+        /// Rehace un spec existente
+        #[arg(long)]
+        force: bool,
+        /// Ejecuta una vez y ofrece dejar solo informando lo que ya falla
+        #[arg(long)]
+        probe: bool,
+    },
+    /// Plantillas de comprobaciones
+    Templates {
+        #[command(subcommand)]
+        action: TemplateAction,
+    },
     /// Comprueba el spec sin ejecutar nada
     Validate,
     /// Ejecuta el commit actual con Docker
@@ -83,6 +102,14 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum TemplateAction {
+    /// Cuáles hay y cuáles aplican a este repo
+    List,
+    /// Añade una al spec
+    Add { name: String },
 }
 
 #[derive(Args)]
@@ -124,6 +151,11 @@ impl From<EventArg> for Event {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let exit = match &cli.command {
+        Command::Init { yes, force, probe } => {
+            init::init(&cli.location, &init::Options { yes: *yes, force: *force, probe: *probe })
+        }
+        Command::Templates { action: TemplateAction::List } => init::list(&cli.location.repo),
+        Command::Templates { action: TemplateAction::Add { name } } => init::add(&cli.location, name),
         Command::Validate => load_spec(&cli.location.spec_path()).map(|_| {
             println!("El spec es válido.");
             Exit::Success

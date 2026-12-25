@@ -13,12 +13,12 @@ path = "src/main.rs"
 clap = { version = "4.6", features = ["derive"] }
 ctrlc = { version = "3.5", features = ["termination"] }
 fs4 = "1"
+serde_json.workspace = true
 vali-core.workspace = true
 vali-dialect-github.workspace = true
 vali-execution-docker.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 tempfile.workspace = true
 
 [lints]

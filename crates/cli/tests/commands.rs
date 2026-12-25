@@ -82,3 +82,48 @@ fn generate_keeps_files_it_cannot_read_and_survives_a_rename_by_case() {
     assert!(binary.exists(), "no es nuestro");
     assert!(dir.path().join(".vali-pipeline/generated/test/01.sh").exists());
 }
+
+fn repo_with(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, content) in files {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+    for args in [&["init", "-q"][..], &["add", "."]] {
+        assert!(Command::new("git").arg("-C").arg(dir.path()).args(args).status().unwrap().success());
+    }
+    dir
+}
+
+const PACKAGE: &str = r#"{ "scripts": { "test": "node --test", "lint": "eslint ." } }"#;
+
+#[test]
+fn init_writes_a_valid_spec_from_what_the_repo_has() {
+    let dir = repo_with(&[("package.json", PACKAGE), ("package-lock.json", "{}"), ("test/a.test.js", "")]);
+    let repo = dir.path().to_str().unwrap();
+    let code = |args: &[&str]| vali(&[args, &["--repo", repo]].concat()).status.code();
+    let spec = || std::fs::read_to_string(dir.path().join(".vali-pipeline/spec.json")).unwrap();
+
+    assert_eq!(code(&["init", "--yes"]), Some(0));
+    assert_eq!(code(&["validate"]), Some(0));
+    assert!(spec().contains("npm test") && spec().contains("npm run lint"), "{}", spec());
+    assert!(std::fs::read_to_string(dir.path().join(".gitignore")).unwrap().contains("history.db"));
+    assert_eq!(code(&["init", "--yes"]), Some(4), "no pisa un spec");
+    assert_eq!(code(&["templates", "add", "imagen"]), Some(4), "no hay Dockerfile");
+
+    std::fs::write(dir.path().join("Dockerfile"), "FROM alpine").unwrap();
+    assert!(Command::new("git").arg("-C").arg(dir.path()).args(["add", "."]).status().unwrap().success());
+    assert_eq!(code(&["templates", "add", "imagen"]), Some(0));
+    assert_eq!(code(&["validate"]), Some(0));
+    assert_eq!(code(&["templates", "add", "imagen"]), Some(2), "nombre de stage repetido");
+}
+
+#[test]
+fn init_does_not_invent_tests() {
+    let dir = repo_with(&[("package.json", PACKAGE), ("package-lock.json", "{}")]);
+    let output = vali(&["init", "--yes", "--repo", dir.path().to_str().unwrap()]);
+    let spec = std::fs::read_to_string(dir.path().join(".vali-pipeline/spec.json")).unwrap();
+    assert!(!spec.contains("npm test"), "{spec}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Tests:"));
+}

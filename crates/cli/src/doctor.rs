@@ -4,9 +4,11 @@ use std::path::Path;
 use std::process::Command;
 
 use vali_core::spec::PipelineSpec;
+use vali_core::templates::propose;
 use vali_dialect_github::GhCli;
 use vali_execution_docker::check_daemon;
 
+use crate::detect::detect;
 use crate::{Exit, load_spec, protection};
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -20,12 +22,13 @@ enum Check {
 }
 
 pub fn run(repo: &Path, spec: &Path) -> Exit {
-    let checks: [(&str, Check); 6] = [
+    let checks: [(&str, Check); 7] = [
         ("Repositorio", repository(repo)),
         ("Plataforma", platform(repo)),
         ("Docker", docker()),
         ("Disco", disk(repo)),
         ("Spec", spec_file(spec)),
+        ("Plantillas", coverage(repo, spec)),
         ("Protección de ramas", branch_protection(repo, spec)),
     ];
     let mut ready = true;
@@ -103,4 +106,21 @@ fn branch_protection(repo: &Path, spec: &Path) -> Check {
         Ok(warnings) => Check::Warning(warnings.join("; ")),
         Err(e) => Check::Warning(format!("no se pudo consultar: {e}")),
     }
+}
+
+/// Solo compara si el spec salió de plantillas: en uno escrito a mano no hay con qué.
+fn coverage(repo: &Path, spec: &Path) -> Check {
+    let spec = std::fs::read_to_string(spec).ok().and_then(|text| PipelineSpec::from_json(&text).ok());
+    let used: Vec<String> = spec.iter().flat_map(|s| &s.stages).filter_map(|s| s.template.clone()).collect();
+    let (false, Ok(facts)) = (used.is_empty(), detect(repo)) else { return Check::Ok("no aplica".into()) };
+    let missing: Vec<&str> = propose(&facts)
+        .templates
+        .iter()
+        .map(|t| t.name)
+        .filter(|name| !used.iter().any(|u| u.split('@').next() == Some(*name)))
+        .collect();
+    if missing.is_empty() {
+        return Check::Ok("cubren lo que hay en el repo".into());
+    }
+    Check::Warning(format!("sin cubrir: {} (`templates add <nombre>`)", missing.join(", ")))
 }

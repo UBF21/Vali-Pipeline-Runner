@@ -13,7 +13,7 @@ use vali_execution_docker::DockerEngine;
 
 use crate::pr::{Check, Outcome, check_pull_request};
 use crate::reporter::Reporter;
-use crate::{Exit, Location, RunArgs, engine_exit, generate, load_spec};
+use crate::{EventArg, Exit, Location, RunArgs, engine_exit, generate, load_spec};
 
 pub fn run(location: &Location, args: &RunArgs) -> Result<Exit, Exit> {
     let spec = load_spec(&location.spec_path())?;
@@ -29,6 +29,16 @@ pub fn run(location: &Location, args: &RunArgs) -> Result<Exit, Exit> {
         return execute(location, args, &plan, None).map(|report| exit_of(&report));
     };
     publish(location, args, &spec, &plan, number)
+}
+
+/// Una corrida de prueba para `init --probe`: el código es el del commit; el spec, el recién escrito.
+pub fn probe(location: &Location, spec: &PipelineSpec) -> Result<RunReport, Exit> {
+    let plan = compile(spec, Event::PullRequest).map_err(|e| {
+        eprintln!("{e}");
+        Exit::InvalidSpec
+    })?;
+    let args = RunArgs { event: EventArg::PullRequest, jobs: 2, verbose: false, pr: None, allow_fork: false };
+    execute(location, &args, &plan, None)
 }
 
 fn publish(
