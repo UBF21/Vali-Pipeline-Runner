@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use vali_core::plan::{ExecutionPlan, compile};
-use vali_core::ports::{ExecutionEngine, RunContext, RunReport};
+use vali_core::ports::{ExecutionEngine, RunContext, RunReport, Sensitive};
 use vali_core::spec::{Event, PipelineSpec};
 use vali_dialect_github::GhCli;
 use vali_execution_docker::DockerEngine;
@@ -27,7 +27,7 @@ pub fn run(location: &Location, args: &RunArgs) -> Result<Exit, Exit> {
         if !spec_is_committed(location) {
             println!("! el spec tiene cambios sin commit y se usa tal como está en la carpeta");
         }
-        return execute(location, args, &plan, None).map(|report| exit_of(&report));
+        return execute(location, &plan, Execution::of(args, &plan, None)).map(|report| exit_of(&report));
     };
     publish(location, args, &spec, &plan, number)
 }
@@ -39,7 +39,7 @@ pub fn probe(location: &Location, spec: &PipelineSpec) -> Result<RunReport, Exit
         Exit::InvalidSpec
     })?;
     let args = RunArgs { event: EventArg::PullRequest, jobs: 2, verbose: false, pr: None, allow_fork: false };
-    execute(location, &args, &plan, None)
+    execute(location, &plan, Execution::of(&args, &plan, None))
 }
 
 fn publish(
@@ -66,7 +66,7 @@ fn publish(
         return Err(Exit::Refused);
     }
     check_pull_request(&provider, &check, || {
-        let report = execute(location, args, plan, Some(sha.clone()))?;
+        let report = execute(location, plan, Execution::of(args, plan, Some(sha.clone())))?;
         let exit = exit_of(&report);
         Ok(Outcome { exit, description: describe(exit, &sha, plan) })
     })
@@ -83,14 +83,26 @@ fn describe(exit: Exit, sha: &str, plan: &ExecutionPlan) -> String {
     format!("CI local {result} ({sha:.7}){omitted}")
 }
 
-fn execute(
-    location: &Location,
-    args: &RunArgs,
-    plan: &ExecutionPlan,
-    commit: Option<String>,
-) -> Result<RunReport, Exit> {
-    let context = RunContext { repo: location.repo.clone(), jobs: args.jobs, commit, cancel: cancel_on_ctrl_c()? };
-    let reporter = Reporter::new(args.verbose);
+/// Cómo se ejecuta un plan y con qué nombre queda en el historial.
+pub struct Execution {
+    pub jobs: usize,
+    pub verbose: bool,
+    pub commit: Option<String>,
+    pub sensitive: Sensitive,
+    pub label: String,
+}
+
+impl Execution {
+    fn of(args: &RunArgs, plan: &ExecutionPlan, commit: Option<String>) -> Self {
+        let label = format!("{:?}", plan.event);
+        Self { jobs: args.jobs, verbose: args.verbose, commit, sensitive: Sensitive::default(), label }
+    }
+}
+
+pub fn execute(location: &Location, plan: &ExecutionPlan, execution: Execution) -> Result<RunReport, Exit> {
+    let Execution { jobs, verbose, commit, sensitive, label } = execution;
+    let context = RunContext { repo: location.repo.clone(), jobs, commit, cancel: cancel_on_ctrl_c()?, sensitive };
+    let reporter = Reporter::new(verbose);
     let recorder = Recorder::start();
     // Antes de correr: es el commit que se va a copiar
     let sha = git(&location.repo, &["rev-parse", "HEAD"]).unwrap_or_default();
@@ -100,13 +112,13 @@ fn execute(
     };
     let report = DockerEngine.run(plan, &context, &on_event).map_err(engine_exit)?;
     reporter.summary(&report, &plan.omitted);
-    if let Some(id) = recorder.save(&location.repo, sha, &format!("{:?}", plan.event), &report) {
+    if let Some(id) = recorder.save(&location.repo, sha, &label, &report) {
         println!("Guardada como corrida #{id} (`vali-pipeline logs {id}`)");
     }
     Ok(report)
 }
 
-fn exit_of(report: &RunReport) -> Exit {
+pub fn exit_of(report: &RunReport) -> Exit {
     match (report.cancelled(), report.succeeded()) {
         (true, _) => Exit::Cancelled,
         (false, true) => Exit::Success,
@@ -114,13 +126,13 @@ fn exit_of(report: &RunReport) -> Exit {
     }
 }
 
-fn git(repo: &Path, args: &[&str]) -> Option<String> {
+pub fn git(repo: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git").arg("-C").arg(repo).args(args).output().ok()?;
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 /// El spec está en git y sin cambios.
-fn spec_is_committed(location: &Location) -> bool {
+pub fn spec_is_committed(location: &Location) -> bool {
     let Ok(spec) = std::path::absolute(location.spec_path()) else { return false };
     let spec = spec.to_string_lossy();
     git(&location.repo, &["ls-files", "--error-unmatch", "--", &spec]).is_some()

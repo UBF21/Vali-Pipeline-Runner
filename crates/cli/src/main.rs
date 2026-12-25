@@ -1,5 +1,6 @@
 //! `vali-pipeline`: capa de presentación. Traduce argumentos, muestra resultados y decide el código de salida.
 
+mod deploy;
 mod detect;
 mod doctor;
 mod generate;
@@ -86,6 +87,10 @@ enum Command {
     Validate,
     /// Ejecuta el commit actual con Docker
     Run(RunArgs),
+    /// Ejecuta el pipeline de push y despliega en un ambiente
+    Deploy(DeployArgs),
+    /// Vuelve a la revisión anterior de un ambiente, sin reconstruir
+    Rollback(DeployArgs),
     /// Escribe el workflow de GitHub y sus scripts
     Generate {
         /// Solo comprueba que estén al día
@@ -146,6 +151,24 @@ struct RunArgs {
     allow_fork: bool,
 }
 
+#[derive(Args)]
+struct DeployArgs {
+    #[arg(long)]
+    environment: String,
+    /// Confirma un ambiente protegido escribiendo su nombre
+    #[arg(long)]
+    confirm: Option<String>,
+    /// Despliega aunque el repo no tenga el CI en modo local
+    #[arg(long)]
+    force_local: bool,
+    /// Stages a la vez
+    #[arg(long, default_value_t = 2)]
+    jobs: usize,
+    /// Muestra toda la salida en vivo
+    #[arg(long)]
+    verbose: bool,
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 enum EventArg {
     PullRequest,
@@ -176,6 +199,8 @@ fn main() -> ExitCode {
             Exit::Success
         }),
         Command::Run(args) => run::run(&cli.location, args),
+        Command::Deploy(args) => deploy::run(&cli.location, args, deploy::Kind::Deploy),
+        Command::Rollback(args) => deploy::run(&cli.location, args, deploy::Kind::Rollback),
         Command::Generate { check } => {
             load_spec(&cli.location.spec_path()).and_then(|spec| generate::run(&cli.location.repo, &spec, *check))
         }

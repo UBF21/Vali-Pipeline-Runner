@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-github", "crates/history-sqlite"]
+members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-github", "crates/history-sqlite", "crates/provider-aws"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +17,7 @@ vali-core = { path = "crates/core" }
 vali-dialect-github = { path = "crates/dialect-github" }
 vali-execution-docker = { path = "crates/execution-docker" }
 vali-history-sqlite = { path = "crates/history-sqlite" }
+vali-provider-aws = { path = "crates/provider-aws" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

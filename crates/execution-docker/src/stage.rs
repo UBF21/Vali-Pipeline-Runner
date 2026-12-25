@@ -1,12 +1,13 @@
 //! Ciclo de vida de un stage: código limpio, servicios, herramientas, artefactos y pasos.
 
+use std::collections::BTreeMap;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use vali_core::plan::{PlannedService, PlannedStage, PlannedStep};
-use vali_core::ports::{EngineError, EventSink, RunEvent, StageStatus};
-use vali_core::spec::{Artifact, Event, History, Mode};
+use vali_core::ports::{EngineError, EventSink, RunEvent, Sensitive, StageStatus};
+use vali_core::spec::{Access, Artifact, Event, History, Mode};
 
 use crate::daemon::{self, ImageCache};
 use crate::process::{Outcome, Watch, checked, output, stream};
@@ -38,6 +39,9 @@ pub struct StageRunner<'a> {
     pub source: &'a Source,
     pub base_image: &'a str,
     pub cancel: &'a AtomicBool,
+    pub sensitive: &'a Sensitive,
+    /// Lo que los scripts saben del ambiente, al desplegar.
+    pub variables: Option<&'a BTreeMap<String, String>>,
     pub on_event: &'a EventSink<'a>,
 }
 
@@ -326,6 +330,7 @@ impl StageRunner<'_> {
         for (key, value) in &step.env {
             exec.args(["-e", &format!("{key}={value}")]);
         }
+        self.pass_secrets(&mut exec, stage, step)?;
         exec.args([container, "sh", "-ec", &step.script]);
         let on_line = |line| (self.on_event)(RunEvent::Output { stage: stage_name.clone(), line });
         let code = match stream(exec, watch, &on_line)? {
@@ -339,6 +344,27 @@ impl StageRunner<'_> {
             never_checked(code, is_running(container))?;
         }
         Ok(ok)
+    }
+
+    /// Por nombre y con el valor en el entorno: nunca en los argumentos. Credenciales solo con acceso.
+    fn pass_secrets(&self, exec: &mut Command, stage: &PlannedStage, step: &PlannedStep) -> Result<(), EngineError> {
+        if stage.access == Access::None {
+            return Ok(());
+        }
+        let secrets = step.secrets.iter().map(|(variable, name)| {
+            let missing = || EngineError::Environment(format!("falta el valor del secreto '{name}'"));
+            Ok((variable, self.sensitive.secrets.get(name).ok_or_else(missing)?))
+        });
+        let secrets = secrets.collect::<Result<Vec<_>, EngineError>>()?;
+        let variables = self.variables.into_iter().flatten().chain(&self.sensitive.credentials);
+        for (name, value) in variables.chain(secrets) {
+            // Cambiaría con qué Docker habla el propio cliente
+            if name.starts_with("DOCKER_") || name.eq_ignore_ascii_case("PATH") {
+                return Err(EngineError::Environment(format!("'{name}' no sirve como nombre de variable")));
+            }
+            exec.args(["-e", name]).env(name, value);
+        }
+        Ok(())
     }
 }
 

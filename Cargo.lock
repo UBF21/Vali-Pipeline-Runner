@@ -840,6 +840,15 @@ dependencies = [
  "vali-dialect-github",
  "vali-execution-docker",
  "vali-history-sqlite",
+ "vali-provider-aws",
+]
+
+[[package]]
+name = "vali-provider-aws"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "vali-core",
 ]
 
 [[package]]

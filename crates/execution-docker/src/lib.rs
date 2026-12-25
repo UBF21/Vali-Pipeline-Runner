@@ -9,7 +9,7 @@ mod stage;
 use std::process::Stdio;
 
 use vali_core::plan::ExecutionPlan;
-use vali_core::ports::{EngineError, EventSink, ExecutionEngine, RunContext, RunEvent, RunReport};
+use vali_core::ports::{EngineError, EventSink, ExecutionEngine, RunContext, RunEvent, RunReport, Sensitive};
 use vali_core::scheduler::run_stages;
 
 pub use resources::{Removed, clean_leftovers, lock_for_cleaning};
@@ -25,6 +25,9 @@ pub struct DockerEngine;
 impl ExecutionEngine for DockerEngine {
     fn run(&self, plan: &ExecutionPlan, context: &RunContext, on_event: &EventSink) -> Result<RunReport, EngineError> {
         check_daemon()?;
+        // Nada sale del motor sin pasar por aquí
+        let on_event = |event| on_event(redacted(&context.sensitive, event));
+        let on_event: &EventSink = &on_event;
         let watch = Watch { cancel: &context.cancel, deadline: None };
         let image = base_image(watch, on_event)?;
 
@@ -46,6 +49,8 @@ impl ExecutionEngine for DockerEngine {
             base_image: &image,
             event: plan.event,
             cancel: &context.cancel,
+            sensitive: &context.sensitive,
+            variables: plan.deployment.as_ref().map(|d| &d.variables),
             on_event,
         };
         let report = run_stages(plan, context.jobs, &context.cancel, |stage| runner.run(stage));
@@ -53,6 +58,17 @@ impl ExecutionEngine for DockerEngine {
             on_event(RunEvent::Warning(format!("quedaron restos, usa `vali-pipeline clean`: {e}")));
         }
         Ok(report)
+    }
+}
+
+fn redacted(sensitive: &Sensitive, event: RunEvent) -> RunEvent {
+    match event {
+        RunEvent::Output { stage, line } => RunEvent::Output { stage, line: sensitive.redact(&line) },
+        RunEvent::StageProblem { stage, message } => {
+            RunEvent::StageProblem { stage, message: sensitive.redact(&message) }
+        }
+        RunEvent::Warning(message) => RunEvent::Warning(sensitive.redact(&message)),
+        other => other,
     }
 }
 

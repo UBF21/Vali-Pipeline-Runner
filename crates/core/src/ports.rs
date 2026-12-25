@@ -1,5 +1,8 @@
 //! Lo que el core pide a los adaptadores y lo que recibe de ellos.
 
+mod sensitive;
+
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -7,6 +10,8 @@ use std::time::Duration;
 
 use crate::plan::{ExecutionPlan, Omitted, PlanError};
 use crate::spec::PipelineSpec;
+
+pub use sensitive::Sensitive;
 
 pub trait ExecutionEngine {
     fn run(&self, plan: &ExecutionPlan, context: &RunContext, on_event: &EventSink) -> Result<RunReport, EngineError>;
@@ -22,6 +27,7 @@ pub struct RunContext {
     /// Si se indica, el motor falla en lugar de probar otro commit.
     pub commit: Option<String>,
     pub cancel: Arc<AtomicBool>,
+    pub sensitive: Sensitive,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -130,6 +136,23 @@ pub enum DialectError {
     /// V16.
     #[error("error V16: {0}")]
     Unsupported(String),
+}
+
+/// La cuenta de la nube de un ambiente.
+pub trait CloudAccount {
+    /// Variables de entorno con las que los scripts actúan en ella.
+    fn credentials(&self) -> Result<BTreeMap<String, String>, ProviderError>;
+    fn secret(&self, credentials: &BTreeMap<String, String>, id: &str) -> Result<String, ProviderError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProviderError {
+    /// Algo no cuadra y seguir sería escribir donde no toca.
+    #[error("{0}")]
+    Refused(String),
+    /// Sin sesión, sin permiso o sin la herramienta.
+    #[error("{0}")]
+    Unavailable(String),
 }
 
 /// Lo que se necesita del servidor de git, aparte de generar archivos.

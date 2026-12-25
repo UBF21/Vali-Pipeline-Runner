@@ -2,7 +2,11 @@
 //!
 //! Variable que da quien ejecuta: `VALI_SHORT_SHA`.
 
+use super::aws;
 use crate::spec::{Action, PipelineSpec, Step};
+
+pub(super) const AWS_CLI: (&str, &str) = ("aws-cli", "2.39.1");
+const TERRAFORM: (&str, &str) = ("terraform", "1.17.3");
 
 const INSTALL_DEPENDENCIES: &str = r#"has() { for f in "$@"; do [ -e "$f" ] && return 0; done; return 1; }
 if [ -f bun.lock ] || [ -f bun.lockb ]; then bun install --frozen-lockfile
@@ -17,7 +21,8 @@ fi"#;
 pub(super) fn default_tool(action: Action) -> Option<(&'static str, &'static str)> {
     match action {
         Action::ScanImage => Some(("trivy", "0.77.0")),
-        Action::TerraformValidate => Some(("terraform", "1.17.3")),
+        Action::TerraformValidate | Action::TerraformPlan | Action::TerraformApply => Some(TERRAFORM),
+        Action::PublishImage | Action::DeployApp | Action::RunMigrations => Some(AWS_CLI),
         _ => None,
     }
 }
@@ -32,8 +37,19 @@ pub(super) fn script(spec: &PipelineSpec, step: &Step, action: Action) -> Option
             image_reference(step)?
         )),
         Action::TerraformValidate => terraform_validate(spec),
-        _ => None,
+        Action::PublishImage => Some(aws::publish(&image_reference(step)?)),
+        Action::DeployApp => Some(aws::deploy()),
+        Action::RunMigrations => Some(aws::migrate(&quote(step.params.command.as_deref()?))),
+        Action::SmokeTest => Some(SMOKE_TEST.to_owned()),
+        Action::TerraformPlan => terraform(spec, TERRAFORM_PLAN),
+        Action::TerraformApply => terraform(spec, TERRAFORM_APPLY),
     }
+}
+
+fn terraform(spec: &PipelineSpec, then: &str) -> Option<String> {
+    // La carpeta por ambiente se resuelve al ejecutar
+    let dir = quote(&spec.infra.as_ref()?.dir).replace("{environment}", "'\"$VALI_ENVIRONMENT\"'");
+    Some(format!("cd {dir}\nterraform init -input=false >/dev/null\n{then}"))
 }
 
 fn build_image(spec: &PipelineSpec, step: &Step) -> Option<String> {
@@ -51,6 +67,22 @@ fn image_reference(step: &Step) -> Option<String> {
     let name = step.params.image.as_deref()?.to_lowercase();
     Some(format!("\"vali-local/{name}:sha-$VALI_SHORT_SHA\""))
 }
+
+const SMOKE_TEST: &str = r#": "${URL:?el paso necesita la variable URL}"
+curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors --max-time 20 -o /dev/null "$URL"
+echo "$URL responde""#;
+
+const TERRAFORM_PLAN: &str = "terraform plan -input=false";
+
+const TERRAFORM_APPLY: &str = r#"plan=$(mktemp)
+terraform plan -input=false -out="$plan"
+destroyed=$(terraform show -json "$plan" |
+  jq -r '[.resource_changes[]? | select(.change.actions | index("delete")) | .address] | join(" ")')
+if [ -n "$destroyed" ]; then
+  echo "el plan borra o reemplaza, y eso no se aplica solo: $destroyed" >&2
+  exit 1
+fi
+terraform apply -input=false "$plan""#;
 
 fn terraform_validate(spec: &PipelineSpec) -> Option<String> {
     let infra = spec.infra.as_ref()?;

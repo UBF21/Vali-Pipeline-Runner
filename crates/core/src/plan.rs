@@ -1,9 +1,13 @@
 //! Compila el spec a un plan que el motor ejecuta y los dialectos escriben (ADR 0001).
 
 mod actions;
+mod aws;
+mod deploy;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
+
+pub use deploy::{Deployment, compile_deploy, compile_rollback};
 
 use crate::spec::{Access, Artifact, EnvValue, Event, History, Mode, PipelineSpec, Stage, Step};
 
@@ -13,6 +17,8 @@ pub struct ExecutionPlan {
     pub event: Event,
     pub stages: Vec<PlannedStage>,
     pub omitted: Vec<Omitted>,
+    /// Solo en los planes que escriben en un ambiente.
+    pub deployment: Option<Deployment>,
 }
 
 #[derive(Debug, Clone)]
@@ -54,6 +60,8 @@ pub struct PlannedStep {
     /// Se ejecuta con `sh -e`.
     pub script: String,
     pub env: BTreeMap<String, String>,
+    /// Variable y nombre del secreto; el valor lo pone quien ejecuta.
+    pub secrets: BTreeMap<String, String>,
     pub working_directory: Option<String>,
 }
 
@@ -61,8 +69,16 @@ pub struct PlannedStep {
 pub enum PlanError {
     #[error("ningún stage corre con ese evento")]
     NothingToRun,
-    #[error("'{stage}': las variables y secretos de environment llegan en la etapa 0.4 ('{name}')")]
+    #[error("'{stage}': '{name}' viene de un ambiente; solo existe al desplegar")]
     EnvNotSupported { stage: String, name: String },
+    #[error("no hay un environment '{0}' en el spec")]
+    UnknownEnvironment(String),
+    #[error("'{0}' tiene deployEnabled en false")]
+    DeployDisabled(String),
+    #[error("'{0}': por ahora solo se despliega en AWS; VPS llega en la etapa 0.5 y Azure en la 0.6")]
+    UnsupportedPlatform(String),
+    #[error("ningún stage de `push` despliega")]
+    NothingToDeploy,
     #[error("'{stage}': {message}")]
     InvalidStage { stage: String, message: String },
 }
@@ -71,11 +87,11 @@ pub fn compile(spec: &PipelineSpec, event: Event) -> Result<ExecutionPlan, PlanE
     let active: Vec<&Stage> = spec.stages.iter().filter(|s| spec.events_of(s).contains(&event)).collect();
     let omitted = omissions(&active);
     let runs = |stage: &&&Stage| !omitted.iter().any(|o| o.stage == stage.name);
-    let stages = active.iter().filter(runs).map(|s| plan_stage(spec, s)).collect::<Result<Vec<_>, _>>()?;
+    let stages = active.iter().filter(runs).map(|s| plan_stage(spec, s, None)).collect::<Result<Vec<_>, _>>()?;
     if stages.is_empty() {
         return Err(PlanError::NothingToRun);
     }
-    Ok(ExecutionPlan { name: spec.name.clone(), event, stages, omitted })
+    Ok(ExecutionPlan { name: spec.name.clone(), event, stages, omitted, deployment: None })
 }
 
 /// Los stages con acceso a la nube aún no corren en local, ni lo que depende de ellos.
@@ -83,7 +99,10 @@ fn omissions(active: &[&Stage]) -> Vec<Omitted> {
     let mut omitted: Vec<Omitted> = active
         .iter()
         .filter(|s| s.access != Access::None)
-        .map(|s| Omitted { stage: s.name.clone(), reason: "necesita credenciales de un ambiente (etapa 0.4)".into() })
+        .map(|s| Omitted {
+            stage: s.name.clone(),
+            reason: "necesita credenciales: usa `deploy --environment=<ambiente>`".into(),
+        })
         .collect();
     loop {
         let is_omitted = |name: &str| omitted.iter().any(|o| o.stage == name);
@@ -98,7 +117,7 @@ fn omissions(active: &[&Stage]) -> Vec<Omitted> {
     }
 }
 
-fn plan_stage(spec: &PipelineSpec, stage: &Stage) -> Result<PlannedStage, PlanError> {
+fn plan_stage(spec: &PipelineSpec, stage: &Stage, to: Option<&Deployment>) -> Result<PlannedStage, PlanError> {
     let services = stage.services.iter().map(|service| {
         Ok(PlannedService {
             name: service.name.clone(),
@@ -121,7 +140,7 @@ fn plan_stage(spec: &PipelineSpec, stage: &Stage) -> Result<PlannedStage, PlanEr
         consumes: stage.consumes.iter().map(|name| artifact(spec, stage, name)).collect::<Result<_, _>>()?,
         docker: stage.docker,
         timeout: Duration::from_secs(stage.timeout_seconds),
-        steps: stage.steps.iter().map(|step| plan_step(spec, stage, step)).collect::<Result<_, _>>()?,
+        steps: stage.steps.iter().map(|step| plan_step(spec, stage, step, to)).collect::<Result<_, _>>()?,
     })
 }
 
@@ -142,7 +161,12 @@ fn artifact(spec: &PipelineSpec, stage: &Stage, name: &str) -> Result<Artifact, 
     produced.cloned().ok_or_else(|| invalid(stage, format!("nadie produce '{name}'")))
 }
 
-fn plan_step(spec: &PipelineSpec, stage: &Stage, step: &Step) -> Result<PlannedStep, PlanError> {
+fn plan_step(
+    spec: &PipelineSpec,
+    stage: &Stage,
+    step: &Step,
+    to: Option<&Deployment>,
+) -> Result<PlannedStep, PlanError> {
     let script = match (&step.run, step.action) {
         (Some(run), None) => run.clone(),
         (None, Some(action)) => actions::script(spec, step, action)
@@ -151,12 +175,34 @@ fn plan_step(spec: &PipelineSpec, stage: &Stage, step: &Step) -> Result<PlannedS
     };
     let label = step.name.clone().or_else(|| step.action.map(|a| format!("{a:?}")));
     let first_line = || script.lines().next().unwrap_or_default().to_owned();
+    let (env, secrets) = step_env(stage, &step.env, to)?;
     Ok(PlannedStep {
         label: label.unwrap_or_else(first_line),
-        env: literal_env(stage, &step.env)?,
+        env,
+        secrets,
         working_directory: step.working_directory.clone(),
         script,
     })
+}
+
+type StepEnv = (BTreeMap<String, String>, BTreeMap<String, String>);
+
+/// Sin ambiente solo valen los valores literales.
+fn step_env(stage: &Stage, env: &BTreeMap<String, EnvValue>, to: Option<&Deployment>) -> Result<StepEnv, PlanError> {
+    let Some(to) = to else { return Ok((literal_env(stage, env)?, BTreeMap::new())) };
+    let (mut values, mut secrets) = (BTreeMap::new(), BTreeMap::new());
+    for (name, value) in env {
+        match value {
+            EnvValue::Value(text) => values.insert(name.clone(), text.clone()),
+            EnvValue::Var(variable) => {
+                let found = to.environment.variables.get(variable);
+                let missing = || invalid(stage, format!("'{}' no define '{variable}'", to.environment.name));
+                values.insert(name.clone(), found.ok_or_else(missing)?.clone())
+            }
+            EnvValue::Secret(secret) => secrets.insert(name.clone(), secret.clone()),
+        };
+    }
+    Ok((values, secrets))
 }
 
 fn literal_env(stage: &Stage, env: &BTreeMap<String, EnvValue>) -> Result<BTreeMap<String, String>, PlanError> {
