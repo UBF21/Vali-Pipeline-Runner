@@ -12,7 +12,7 @@ use crate::spec::PipelineSpec;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[rustfmt::skip]
 pub enum Rule {
-    V01, V02, V03, V04, V05, V06, V07, V08, V09, V10, V11, V12, V13, V14, V15, V17, V18, V19,
+    V01, V02, V03, V04, V05, V06, V07, V08, V09, V10, V11, V12, V14, V15, V17, V18, V19,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

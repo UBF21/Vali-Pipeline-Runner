@@ -115,9 +115,11 @@ Compilar, testear y revisar código van con `run`: cada proyecto ya tiene sus co
 `run --from=<stage>` reutiliza artefactos solo si coinciden el commit y el spec.
 La primera corrida necesita red para imágenes y dependencias; las siguientes dependen de la caché.
 
-**Límites conocidos:** los contenedores que un paso cree por su cuenta con `docker: true` no llevan etiqueta y no se borran solos. La caché de herramientas la comparten todos los stages y corridas de un repo, así que código no revisado podría alterarla: hay que decidir su aislamiento antes de desplegar (etapa 0.4).
+**Docker por stage:** con `docker: true` el stage usa un daemon propio y desechable. Lo que un paso cree muere con él y `docker run -v "$PWD:…"` monta el código.
 
-**Riesgo aceptado:** `docker: true` da al stage control del daemon, equivalente a administrador de la máquina. Por eso se declara y los PR de forks se rechazan.
+**Cachés:** cada stage tiene las suyas, separadas por evento y nivel de acceso. Lo que escribe un PR nunca lo lee un push ni un despliegue. Ocupan más disco; `clean --cache` las borra.
+
+**Riesgo aceptado:** el daemon del stage corre como contenedor privilegiado. No ve el Docker de la máquina, pero no es una barrera contra código hostil, por eso los PR de forks se rechazan.
 
 ### Supuestos ya probados en esta máquina (Docker 29.9.2)
 
@@ -126,7 +128,6 @@ La primera corrida necesita red para imágenes y dependencias; las siguientes de
 | Commit de un repo real por bundle a un volumen | Mismo SHA, historial completo y 0 archivos CRLF |
 | Postgres accesible por `localhost` y por nombre | Ambos responden |
 | Daemon accesible desde dentro del stage | Funciona |
-| `docker run -v $PWD` desde dentro del stage | **Monta una carpeta vacía sin error**: regla V13 |
 | Secreto por entorno, sin el valor en los argumentos | Funciona |
 | Node, Bun, pnpm, .NET, Terraform y las herramientas de revisión con `mise` | Se instalan todas en una misma imagen |
 
@@ -193,7 +194,6 @@ Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activ
 | V10 | `identity`, `registry` y `target` son compatibles | Error |
 | V11 | `requiresVpn` exige `runner: local` en los stages `deploy` | Error |
 | V12 | Lo consumido lo produce una dependencia | Error |
-| V13 | `docker run -v` con ruta del stage dentro de un comando | Error |
 | V14 | `TerraformApply` con state local | Error |
 | V15 | Acción de imagen sin `docker: true` o con una imagen inexistente | Error |
 | V16 | El dialecto no soporta algo del spec | Error si cambia el resultado; si no, aviso |

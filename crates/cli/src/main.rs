@@ -192,10 +192,7 @@ fn clean(cache: bool, force: bool) -> Result<Exit, Exit> {
         return Ok(Exit::Refused);
     }
     let removed = clean_leftovers(cache).map_err(engine_exit)?;
-    println!(
-        "Borrados: {} contenedores, {} volúmenes, {} imágenes.",
-        removed.containers, removed.volumes, removed.images
-    );
+    println!("Borrados: {} contenedores y {} volúmenes.", removed.containers, removed.volumes);
     Ok(Exit::Success)
 }
 

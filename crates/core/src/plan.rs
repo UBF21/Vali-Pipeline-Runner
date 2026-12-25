@@ -10,6 +10,7 @@ use crate::spec::{Access, Artifact, EnvValue, Event, History, Mode, PipelineSpec
 #[derive(Debug, Clone)]
 pub struct ExecutionPlan {
     pub name: String,
+    pub event: Event,
     pub stages: Vec<PlannedStage>,
     pub omitted: Vec<Omitted>,
 }
@@ -23,6 +24,7 @@ pub struct Omitted {
 #[derive(Debug, Clone)]
 pub struct PlannedStage {
     pub name: String,
+    pub access: Access,
     pub depends_on: Vec<String>,
     pub mode: Mode,
     pub fail_fast: bool,
@@ -73,7 +75,7 @@ pub fn compile(spec: &PipelineSpec, event: Event) -> Result<ExecutionPlan, PlanE
     if stages.is_empty() {
         return Err(PlanError::NothingToRun);
     }
-    Ok(ExecutionPlan { name: spec.name.clone(), stages, omitted })
+    Ok(ExecutionPlan { name: spec.name.clone(), event, stages, omitted })
 }
 
 /// Los stages con acceso a la nube aún no corren en local, ni lo que depende de ellos.
@@ -107,6 +109,7 @@ fn plan_stage(spec: &PipelineSpec, stage: &Stage) -> Result<PlannedStage, PlanEr
     });
     Ok(PlannedStage {
         name: stage.name.clone(),
+        access: stage.access,
         depends_on: stage.depends_on.clone(),
         mode: stage.mode,
         fail_fast: stage.fail_fast,

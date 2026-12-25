@@ -129,17 +129,6 @@ fn v12_artifacts_come_from_a_dependency() {
 }
 
 #[test]
-fn v13_bind_mount_inside_a_stage() {
-    for command in [
-        "docker run --rm -v \"$PWD:/repo\" alpine",
-        "docker run --volume=.:/repo alpine",
-        "docker run --mount type=bind,src=.,dst=/repo alpine",
-    ] {
-        assert_breaks(Rule::V13, |s| stage(s, "calidad")["steps"][1]["run"] = json!(command));
-    }
-}
-
-#[test]
 fn v14_apply_with_local_state() {
     assert_breaks(Rule::V14, |s| s["infra"]["state"]["kind"] = json!("local"));
     assert_breaks(Rule::V14, |s| remove(s, "infra"));
@@ -176,17 +165,6 @@ fn v01_two_stages_cannot_produce_the_same_artifact() {
         stage(s, "calidad")["produces"] = json!([{ "name": "dist", "path": "dist" }]);
         stage(s, "sast")["produces"] = json!([{ "name": "dist", "path": "dist" }]);
     });
-}
-
-#[test]
-fn v13_other_mount_forms() {
-    for command in [
-        "docker run -v$(pwd):/src linter",
-        "docker container run -v \"$PWD:/repo\" alpine",
-        "docker compose run -v .:/repo app",
-    ] {
-        assert_breaks(Rule::V13, |s| stage(s, "calidad")["steps"][1]["run"] = json!(command));
-    }
 }
 
 #[test]

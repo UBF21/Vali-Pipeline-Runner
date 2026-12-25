@@ -1,4 +1,4 @@
-//! Lo que un stage nombra debe existir: V04-V06 (secretos y variables), V13 (montajes), V14 (state) y V15 (imágenes).
+//! Lo que un stage nombra debe existir: V04-V06 (secretos y variables), V14 (state) y V15 (imágenes).
 
 use std::collections::HashSet;
 
@@ -19,7 +19,6 @@ pub(super) fn check(spec: &PipelineSpec, out: &mut Vec<Finding>) {
             }
         }
         for step in &stage.steps {
-            bind_mount(stage, step, out);
             if let Some(action) = step.action {
                 image(spec, stage, step, action, out);
                 state(spec, stage, action, out);
@@ -50,25 +49,6 @@ fn variable(spec: &PipelineSpec, stage: &Stage, name: &str, out: &mut Vec<Findin
     for environment in spec.environments.iter().filter(|e| !e.variables.contains_key(name)) {
         let message = format!("'{}' usa la variable '{name}', que falta en '{}'", stage.name, environment.name);
         out.push(Finding::error(Rule::V06, message));
-    }
-}
-
-/// Desde dentro de un stage, Docker resuelve la ruta en el anfitrión y monta una carpeta vacía sin avisar.
-fn bind_mount(stage: &Stage, step: &Step, out: &mut Vec<Finding>) {
-    let Some(command) = &step.run else { return };
-    let words: Vec<&str> = command.split_whitespace().collect();
-    // Cubre `docker run`, `docker container run` y `docker compose run`
-    let runs_docker = words.contains(&"docker") && words.iter().any(|w| matches!(*w, "run" | "create"));
-    let is_mount = |word: &&str| {
-        let attached = word.starts_with("-v") && (word.len() == 2 || word.contains(':'));
-        attached || word.starts_with("--volume") || word.starts_with("--mount") || word.contains("type=bind")
-    };
-    if runs_docker && words.iter().any(is_mount) {
-        let message = format!(
-            "'{}': un `docker run` con montaje dentro de un stage recibe una carpeta vacía; usa `image` en el stage",
-            stage.name
-        );
-        out.push(Finding::error(Rule::V13, message));
     }
 }
 

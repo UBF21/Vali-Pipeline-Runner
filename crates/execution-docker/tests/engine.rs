@@ -133,18 +133,6 @@ fn a_missing_artifact_or_service_is_a_failure_even_in_report_mode() {
 
 #[test]
 #[ignore = "necesita Docker"]
-fn parallel_stages_install_the_same_tool_from_an_empty_cache() {
-    let version = |name: &str| {
-        json!({ "name": name, "dependsOn": ["vaciar"], "tools": { "gitleaks": "8.30.1" },
-            "steps": [{ "run": "gitleaks version" }] })
-    };
-    let empty = json!({ "name": "vaciar", "steps": [{ "run": "rm -rf /cache/mise" }] });
-    let run = run(json!([empty, version("uno"), version("dos")]));
-    assert!(run.report.succeeded(), "{}", run.output());
-}
-
-#[test]
-#[ignore = "necesita Docker"]
 fn services_answer_on_localhost_and_by_name() {
     let run = run(json!([{ "name": "bd", "image": "postgres:17-alpine",
         "services": [{ "name": "postgres", "image": "postgres:17-alpine", "ready": "pg_isready -U postgres",
@@ -187,7 +175,7 @@ fn builds_an_image_from_inside_a_stage() {
     git(repo.path(), &["commit", "-qm", "imagen"]);
     let stages = json!([{ "name": "imagen", "docker": true, "steps": [
         { "action": "BuildImage", "params": { "image": "app" } },
-        { "run": "docker run --rm \"vali-local/app:sha-$VALI_SHORT_SHA-$VALI_RUN_ID\" cat /a.txt" }] }]);
+        { "run": "docker run --rm \"vali-local/app:sha-$VALI_SHORT_SHA\" cat /a.txt" }] }]);
     let run = run_in(repo.path(), stages, Arc::default()).unwrap();
     assert!(run.report.succeeded() && run.output().contains("dos"), "{}", run.output());
 }
@@ -209,4 +197,31 @@ fn a_service_that_dies_fails_the_stage() {
     let run = run(json!([{ "name": "bd", "services": [{ "name": "db", "image": "alpine:3" }],
         "steps": [{ "run": "sleep 3" }] }]));
     assert_eq!(run.status("bd"), StageStatus::Failed, "{}", run.output());
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn containers_created_by_a_step_die_with_the_stage() {
+    let run = run(json!([{ "name": "hijos", "docker": true, "steps": [
+        { "run": "docker run -d --name vali-huerfano alpine:3 sleep 600" },
+        { "run": "docker run --rm -v \"$PWD:/r\" alpine:3 cat /r/a.txt" }] }]));
+    assert!(run.report.succeeded() && run.output().contains("dos"), "{}", run.output());
+    let host = Command::new("docker").args(["ps", "-aq", "--filter", "name=vali-huerfano"]).output().unwrap();
+    assert!(host.stdout.is_empty(), "el contenedor llegó al Docker de la máquina");
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn each_stage_has_its_own_cache_and_artifacts() {
+    let write = json!([{ "name": "escribe", "steps": [{ "run": "echo x > /cache/marca" }] }]);
+    assert!(run(write).report.succeeded());
+    let run = run(json!([
+        { "name": "escribe", "steps": [{ "run": "[ -f /cache/marca ] && echo persiste" }] },
+        { "name": "otro", "steps": [{ "run": "[ ! -e /cache/marca ] && echo aislado" }] },
+        { "name": "produce", "produces": [{ "name": "dist", "path": "a.txt" }], "steps": [{ "run": "true" }] },
+        { "name": "curioso", "dependsOn": ["produce"], "steps": [{ "run": "[ ! -e /artifacts ] && echo sin-artefactos" }] }
+    ]));
+    let output = run.output();
+    assert!(run.report.succeeded(), "{output}");
+    assert!(output.contains("persiste") && output.contains("aislado") && output.contains("sin-artefactos"), "{output}");
 }

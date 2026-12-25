@@ -47,9 +47,10 @@ impl RunResources {
     }
 
     /// Libera el disco de un stage sin esperar al final de la corrida.
-    pub fn release_stage(&self, stage: &str, volume: &str) -> Result<(), EngineError> {
+    pub fn release_stage(&self, stage: &str) -> Result<(), EngineError> {
         remove_containers(&self.stage_label(stage))?;
-        output(docker(&["volume", "rm", "-f", volume])).map(drop)
+        let volumes = [self.name(stage, "workspace"), self.name(stage, "socket")];
+        output(docker(&["volume", "rm", "-f", &volumes[0], &volumes[1]])).map(drop)
     }
 
     pub fn clean(mut self) -> Result<(), EngineError> {
@@ -67,9 +68,12 @@ impl Drop for RunResources {
     }
 }
 
-/// Volumen persistente de herramientas y dependencias, uno por repo.
-pub fn cache_volume(repo_key: &str) -> Result<String, EngineError> {
-    let name = format!("vali-pipeline-cache-{:016x}", fnv1a(repo_key.as_bytes()));
+/// Nombre por repo y ámbito: lo que escribe un PR o un stage no lo lee otro.
+pub fn cache_name(repo_key: &str, scope: &str) -> String {
+    format!("vali-pipeline-cache-{:016x}-{:016x}", fnv1a(repo_key.as_bytes()), fnv1a(scope.as_bytes()))
+}
+
+pub fn create_cache(name: String) -> Result<String, EngineError> {
     output(docker(&["volume", "create", "--label", &format!("{CACHE_LABEL}=true"), &name]))?;
     Ok(name)
 }
@@ -78,7 +82,6 @@ pub fn cache_volume(repo_key: &str) -> Result<String, EngineError> {
 pub struct Removed {
     pub containers: usize,
     pub volumes: usize,
-    pub images: usize,
 }
 
 /// Restos de cualquier corrida. También corta las que estén en curso.
@@ -90,8 +93,10 @@ pub fn clean_leftovers(with_cache: bool) -> Result<Removed, EngineError> {
     Ok(removed)
 }
 
-fn lock_file() -> Result<File, EngineError> {
-    let path = std::env::temp_dir().join("vali-pipeline.lock");
+const RUN_LOCK: &str = "vali-pipeline.lock";
+
+fn lock_file(name: &str) -> Result<File, EngineError> {
+    let path = std::env::temp_dir().join(name);
     File::options()
         .create(true)
         .truncate(false)
@@ -102,14 +107,19 @@ fn lock_file() -> Result<File, EngineError> {
 
 /// Cada corrida lo mantiene mientras vive. El sistema lo libera aunque el proceso muera.
 pub fn lock_for_run() -> Result<File, EngineError> {
-    let file = lock_file()?;
+    let file = lock_file(RUN_LOCK)?;
     file.lock_shared().map_err(|e| EngineError::Environment(format!("no se pudo marcar la corrida: {e}")))?;
     Ok(file)
 }
 
 /// `None` si hay alguna corrida viva.
 pub fn lock_for_cleaning() -> Result<Option<File>, EngineError> {
-    let file = lock_file()?;
+    try_exclusive(RUN_LOCK)
+}
+
+/// `None` si otro proceso tiene ese candado.
+pub fn try_exclusive(name: &str) -> Result<Option<File>, EngineError> {
+    let file = lock_file(name)?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(TryLockError::WouldBlock) => Ok(None),
@@ -120,8 +130,7 @@ pub fn lock_for_cleaning() -> Result<Option<File>, EngineError> {
 fn remove_all(label: &str) -> Result<Removed, EngineError> {
     let containers = remove_containers(label)?;
     let volumes = remove_volumes(label)?;
-    let images = remove(&["rmi", "-f"], list(&["images", "-q", "--filter", &format!("label={label}")])?)?;
-    Ok(Removed { containers, volumes, images })
+    Ok(Removed { containers, volumes })
 }
 
 fn remove_containers(label: &str) -> Result<usize, EngineError> {
@@ -156,6 +165,16 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caches_are_separated_by_repo_and_scope() {
+        let pr = cache_name("repo", "PullRequest/None/tests");
+        assert_eq!(pr, cache_name("repo", "PullRequest/None/tests"));
+        for other in ["Push/None/tests", "PullRequest/Deploy/tests", "PullRequest/None/lint"] {
+            assert_ne!(pr, cache_name("repo", other));
+        }
+        assert_ne!(pr, cache_name("otro", "PullRequest/None/tests"));
+    }
 
     #[test]
     fn a_live_run_blocks_cleaning() {

@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 
 use vali_core::plan::{PlannedService, PlannedStage, PlannedStep};
 use vali_core::ports::{EngineError, EventSink, RunEvent, StageStatus};
-use vali_core::spec::{Artifact, History, Mode};
+use vali_core::spec::{Artifact, Event, History, Mode};
 
+use crate::daemon::{self, ImageCache};
 use crate::process::{Outcome, Watch, checked, output, stream};
-use crate::resources::{RunResources, docker};
+use crate::resources::{RunResources, cache_name, create_cache, docker};
 use crate::source::Source;
 
 fn is_running(container: &str) -> bool {
@@ -32,11 +33,10 @@ const KEEP_ALIVE: &str = "while :; do sleep 3600; done";
 const SERVICE_READY_LIMIT: Duration = Duration::from_secs(120);
 
 pub struct StageRunner<'a> {
+    pub event: Event,
     pub resources: &'a RunResources,
     pub source: &'a Source,
     pub base_image: &'a str,
-    pub artifacts: &'a str,
-    pub cache: &'a str,
     pub cancel: &'a AtomicBool,
     pub on_event: &'a EventSink<'a>,
 }
@@ -47,6 +47,12 @@ enum Stop {
     /// El stage no pudo hacer su trabajo.
     Problem(EngineError),
     Interrupted(Outcome),
+}
+
+/// Cachés propias del stage; el candado de imágenes vive mientras viva esto.
+struct Caches {
+    tools: Option<String>,
+    images: Option<ImageCache>,
 }
 
 impl From<EngineError> for Stop {
@@ -60,13 +66,19 @@ impl StageRunner<'_> {
         let start = Instant::now();
         (self.on_event)(RunEvent::StageStarted { stage: stage.name.clone() });
         let watch = Watch { cancel: self.cancel, deadline: Some(start + stage.timeout) };
-        let volume = self.resources.name(&stage.name, "workspace");
-
-        let result = self.execute(stage, &volume, watch);
+        let (caches, result) = match self.caches(stage) {
+            Ok(caches) => {
+                let result = self.execute(stage, &caches, watch);
+                (Some(caches), result)
+            }
+            Err(e) => (None, Err(Stop::from(e))),
+        };
         let status = self.status(stage, result, watch);
-        if let Err(e) = self.resources.release_stage(&stage.name, &volume) {
+        if let Err(e) = self.resources.release_stage(&stage.name) {
             (self.on_event)(RunEvent::Warning(format!("'{}' no liberó sus recursos: {e}", stage.name)));
         }
+        // Se sueltan después de borrar el daemon que usaba el volumen
+        drop(caches);
         (self.on_event)(RunEvent::StageFinished { stage: stage.name.clone(), status, elapsed: start.elapsed() });
         status
     }
@@ -98,10 +110,26 @@ impl StageRunner<'_> {
         (self.on_event)(RunEvent::StageProblem { stage: stage.name.clone(), message });
     }
 
-    fn execute(&self, stage: &PlannedStage, volume: &str, watch: Watch) -> Result<(), Stop> {
+    /// Separadas por evento, acceso y stage (ADR 0012).
+    fn caches(&self, stage: &PlannedStage) -> Result<Caches, EngineError> {
+        let scope = format!("{:?}/{:?}/{}", self.event, stage.access, stage.name);
+        let cache = |kind: &str| create_cache(cache_name(&self.source.repo_key, &format!("{kind}/{scope}")));
+        let tools = stage.image.is_none().then(|| cache("tools")).transpose()?;
+        let images = match stage.docker {
+            true => ImageCache::claim(cache("images")?)?,
+            false => None,
+        };
+        Ok(Caches { tools, images })
+    }
+
+    fn execute(&self, stage: &PlannedStage, caches: &Caches, watch: Watch) -> Result<(), Stop> {
+        let volume = &self.resources.name(&stage.name, "workspace");
         self.checkout(stage, volume, watch)?;
         let network = self.start_services(stage, watch)?;
-        let container = self.start_container(stage, volume, network.as_deref(), watch)?;
+        if let (true, Some(network)) = (stage.docker, &network) {
+            self.start_daemon(stage, network, volume, caches.images.as_ref(), watch)?;
+        }
+        let container = self.start_container(stage, caches, network.as_deref(), watch)?;
         self.install_tools(stage, &container, watch)?;
         for artifact in &stage.consumes {
             self.copy_artifact(&container, artifact, RESTORE, watch)?;
@@ -118,7 +146,7 @@ impl StageRunner<'_> {
     }
 
     /// `docker run` con las etiquetas de la corrida y del stage.
-    fn docker_run(&self, stage: &PlannedStage, args: &[&str]) -> Command {
+    pub(crate) fn docker_run(&self, stage: &PlannedStage, args: &[&str]) -> Command {
         let mut run = docker(&["run", "--label", &self.resources.label()]);
         run.args(["--label", &self.resources.stage_label(&stage.name)]).args(args);
         run
@@ -137,8 +165,9 @@ impl StageRunner<'_> {
     }
 
     /// Un contenedor auxiliar es dueño de la red: todos se ven por `localhost` y por su nombre (ADR 0004).
+    /// También la necesita el Docker del stage.
     fn start_services(&self, stage: &PlannedStage, watch: Watch) -> Result<Option<String>, EngineError> {
-        if stage.services.is_empty() {
+        if stage.services.is_empty() && !stage.docker {
             return Ok(None);
         }
         let owner = self.resources.name(&stage.name, "net");
@@ -198,19 +227,27 @@ impl StageRunner<'_> {
     fn start_container(
         &self,
         stage: &PlannedStage,
-        volume: &str,
+        caches: &Caches,
         network: Option<&str>,
         watch: Watch,
     ) -> Result<String, EngineError> {
         let name = self.resources.name(&stage.name, "main");
         let mut run = self.docker_run(stage, &["-d", "--init", "--name", &name, "--user", "0", "--entrypoint", "sh"]);
+        let volume = self.resources.name(&stage.name, "workspace");
         run.args(["-w", "/workspace", "-v", &format!("{volume}:/workspace")]);
-        run.args(["-v", &format!("{}:/artifacts", self.artifacts)]);
-        if stage.image.is_none() {
-            run.args(["-v", &format!("{}:/cache", self.cache)]);
+        // Solo los artefactos que declara, y los ajenos en solo lectura
+        let consumed = stage.consumes.iter().map(|a| (a, ":ro"));
+        for (artifact, mode) in stage.produces.iter().map(|a| (a, "")).chain(consumed) {
+            let source = self.resources.name("art", &artifact.name);
+            run.args(["-v", &format!("{source}:/artifacts/{}{mode}", artifact.name)]);
+        }
+        if let Some(tools) = &caches.tools {
+            run.args(["-v", &format!("{tools}:/cache")]);
         }
         if stage.docker {
-            run.args(["-v", "/var/run/docker.sock:/var/run/docker.sock"]);
+            let socket = self.resources.name(&stage.name, "socket");
+            run.args(["-v", &format!("{socket}:{}", daemon::SOCKET_DIR)]);
+            run.args(["-e", &format!("DOCKER_HOST={}", daemon::HOST)]);
         }
         if let Some(network) = network {
             run.args(["--network", network]);
@@ -223,13 +260,11 @@ impl StageRunner<'_> {
         Ok(name)
     }
 
-    fn stage_env(&self, stage: &PlannedStage) -> [(&'static str, String); 6] {
+    fn stage_env(&self, stage: &PlannedStage) -> [(&'static str, String); 4] {
         [
             ("CI", "true".into()),
             ("VALI_SHA", self.source.sha.clone()),
             ("VALI_SHORT_SHA", self.source.sha.chars().take(7).collect()),
-            ("VALI_IMAGE_LABEL", self.resources.label()),
-            ("VALI_RUN_ID", self.resources.id.clone()),
             // Trivy bloquea su base de datos: dos stages a la vez no pueden compartirla
             ("TRIVY_CACHE_DIR", format!("/cache/trivy/{}", stage.name)),
         ]

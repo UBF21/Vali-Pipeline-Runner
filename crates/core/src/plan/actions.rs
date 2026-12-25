@@ -1,6 +1,6 @@
 //! El catálogo de acciones como scripts POSIX. Los ejecutan igual el motor local y la nube.
 //!
-//! Variables que da quien ejecuta: `VALI_SHORT_SHA` y `VALI_IMAGE_LABEL` (para limpiar lo construido).
+//! Variable que da quien ejecuta: `VALI_SHORT_SHA`.
 
 use crate::spec::{Action, PipelineSpec, Step};
 
@@ -40,7 +40,7 @@ fn build_image(spec: &PipelineSpec, step: &Step) -> Option<String> {
     let image = spec.image(step.params.image.as_deref()?)?;
     let platform = image.platform.as_ref().map(|p| format!("--platform {} ", quote(p))).unwrap_or_default();
     Some(format!(
-        "docker build --provenance=false {platform}${{VALI_IMAGE_LABEL:+--label \"$VALI_IMAGE_LABEL\"}} -t {} -f {} {}",
+        "docker build --provenance=false {platform}-t {} -f {} {}",
         image_reference(step)?,
         quote(&image.dockerfile),
         quote(&image.context),
@@ -49,8 +49,7 @@ fn build_image(spec: &PipelineSpec, step: &Step) -> Option<String> {
 
 fn image_reference(step: &Step) -> Option<String> {
     let name = step.params.image.as_deref()?.to_lowercase();
-    // Con el id de la corrida, dos corridas del mismo commit no se pisan la imagen
-    Some(format!("\"vali-local/{name}:sha-$VALI_SHORT_SHA${{VALI_RUN_ID:+-$VALI_RUN_ID}}\""))
+    Some(format!("\"vali-local/{name}:sha-$VALI_SHORT_SHA\""))
 }
 
 fn terraform_validate(spec: &PipelineSpec) -> Option<String> {

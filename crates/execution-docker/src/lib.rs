@@ -1,5 +1,6 @@
 //! Motor local: un contenedor aislado por stage (PLANO.md, sección 4).
 
+mod daemon;
 mod process;
 mod resources;
 mod source;
@@ -14,7 +15,7 @@ use vali_core::scheduler::run_stages;
 pub use resources::{Removed, clean_leftovers, lock_for_cleaning};
 
 use process::{Watch, checked, output};
-use resources::{RunResources, cache_volume, docker, fnv1a, lock_for_run};
+use resources::{RunResources, docker, fnv1a, lock_for_run};
 use stage::StageRunner;
 
 const BASE_DOCKERFILE: &str = include_str!("base.Dockerfile");
@@ -32,16 +33,15 @@ impl ExecutionEngine for DockerEngine {
         on_event(RunEvent::Preparing("Copiando el commit".into()));
         let source = source::load(&context.repo, &image, &resources, watch)?;
         source.warnings.iter().for_each(|w| on_event(RunEvent::Warning(w.clone())));
-        let artifacts = resources.name("run", "artifacts");
-        resources.create_volume(&artifacts)?;
-        let cache = cache_volume(&source.repo_key)?;
+        for artifact in plan.stages.iter().flat_map(|s| &s.produces) {
+            resources.create_volume(&resources.name("art", &artifact.name))?;
+        }
 
         let runner = StageRunner {
             resources: &resources,
             source: &source,
             base_image: &image,
-            artifacts: &artifacts,
-            cache: &cache,
+            event: plan.event,
             cancel: &context.cancel,
             on_event,
         };
