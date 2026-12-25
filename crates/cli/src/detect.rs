@@ -1,14 +1,15 @@
 //! Lee el repo para saber qué hay. Solo cuentan los archivos que git conoce: así no entra `node_modules`.
 
+mod dotnet;
+mod node;
+#[cfg(test)]
+mod tests;
+
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::Value;
-use vali_core::templates::{DotnetFacts, NodeFacts, PackageManager, RepoFacts};
-
-const DEFAULT_NODE: &str = "24";
-const DEFAULT_DOTNET: &str = "10";
+use vali_core::templates::RepoFacts;
 
 struct Repo<'a> {
     root: &'a Path,
@@ -30,17 +31,24 @@ impl Repo<'_> {
 }
 
 pub fn detect(root: &Path) -> Result<RepoFacts, String> {
-    let listed = git(root, &["ls-files"]).ok_or("no es un repo git, o git no está instalado")?;
-    let repo = Repo { root, files: listed.lines().map(str::to_owned).collect() };
+    // El motor copia y ejecuta desde la raíz: detectar desde una subcarpeta daría pasos en el sitio equivocado
+    let prefix = git(root, &["rev-parse", "--show-prefix"]).ok_or("no es un repo git, o git no está instalado")?;
+    if !prefix.is_empty() {
+        return Err(format!("ejecútalo en la raíz del repo, no en `{prefix}`"));
+    }
+    // `-z`: sin él, git escapa los nombres con tildes y no se reconocen
+    let listed = git(root, &["ls-files", "-z"]).ok_or("git no pudo listar los archivos")?;
+    let files = listed.split('\0').filter(|f| !f.is_empty()).map(str::to_owned).collect();
+    let repo = Repo { root, files };
     Ok(RepoFacts {
         name: name(root),
         branch: branch(root),
-        node: node(&repo)?,
-        dotnet: dotnet(&repo),
+        node: node::detect(&repo)?,
+        dotnet: dotnet::detect(&repo),
         dockerfile: repo.has("Dockerfile"),
         shell_scripts: repo.any(|f| f.ends_with(".sh")),
         workflows: repo.any(|f| f.starts_with(".github/workflows/") && !f.ends_with("/vali-pipeline.yml")),
-        terraform_dirs: terraform_dirs(&repo.files),
+        terraform_dirs: terraform_dirs(&repo),
     })
 }
 
@@ -63,97 +71,30 @@ fn name(root: &Path) -> String {
     if clean.is_empty() { "proyecto".into() } else { clean.to_owned() }
 }
 
+/// La principal del remoto; si no se sabe, `main` o `master` antes que la rama en la que se esté.
 fn branch(root: &Path) -> String {
-    let default = git(root, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
-    let default = default.as_deref().and_then(|b| b.strip_prefix("origin/")).map(str::to_owned);
-    default.or_else(|| git(root, &["branch", "--show-current"]).filter(|b| !b.is_empty())).unwrap_or("main".into())
-}
-
-fn node(repo: &Repo) -> Result<Option<NodeFacts>, String> {
-    if !repo.has("package.json") {
-        return Ok(None);
+    let remote = git(root, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+    if let Some(name) = remote.as_deref().and_then(|b| b.strip_prefix("origin/")) {
+        return name.to_owned();
     }
-    let text = repo.read("package.json").ok_or("no se pudo leer package.json")?;
-    let package: Value = serde_json::from_str(&text).map_err(|e| format!("package.json no es válido: {e}"))?;
-    let locks = [
-        ("bun.lock", PackageManager::Bun),
-        ("bun.lockb", PackageManager::Bun),
-        ("pnpm-lock.yaml", PackageManager::Pnpm),
-        ("yarn.lock", PackageManager::Yarn),
-        ("package-lock.json", PackageManager::Npm),
-    ];
-    let lock = locks.iter().find(|(file, _)| repo.has(file));
-    let typescript = ["dependencies", "devDependencies"].iter().any(|k| !package[k]["typescript"].is_null());
-    Ok(Some(NodeFacts {
-        manager: lock.map(|(_, manager)| *manager).unwrap_or_default(),
-        manager_version: package["packageManager"].as_str().and_then(manager_version),
-        node_version: node_version(repo, &package),
-        scripts: scripts(&package),
-        has_tests: repo.any(is_test_file),
-        has_tsconfig: repo.has("tsconfig.json") && typescript,
-        has_lockfile: lock.is_some(),
-    }))
-}
-
-/// El script que crea `npm init` cuenta como «no hay».
-fn scripts(package: &Value) -> Vec<String> {
-    let all = package["scripts"].as_object().into_iter().flatten();
-    all.filter(|(_, command)| !command.as_str().unwrap_or_default().contains("no test specified"))
-        .map(|(name, _)| name.clone())
-        .collect()
-}
-
-/// `pnpm@9.1.0+sha512...` → `9.1.0`.
-fn manager_version(field: &str) -> Option<String> {
-    let version = field.split_once('@')?.1.split('+').next()?;
-    version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-')).then(|| version.to_owned())
-}
-
-fn node_version(repo: &Repo, package: &Value) -> String {
-    let declared = repo.read(".nvmrc").or_else(|| package["engines"]["node"].as_str().map(str::to_owned));
-    declared.and_then(|text| first_number(&text)).unwrap_or_else(|| DEFAULT_NODE.into())
-}
-
-fn first_number(text: &str) -> Option<String> {
-    let digits: String = text.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
-    (!digits.is_empty()).then_some(digits)
-}
-
-fn is_test_file(path: &str) -> bool {
-    let code = [".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".mts"].iter().any(|e| path.ends_with(e));
-    let named = [".test.", ".spec."].iter().any(|mark| path.contains(mark));
-    let placed = path.split('/').rev().skip(1).any(|dir| matches!(dir, "test" | "tests" | "__tests__"));
-    code && (named || placed)
-}
-
-fn dotnet(repo: &Repo) -> Option<DotnetFacts> {
-    let projects: Vec<&String> = repo.files.iter().filter(|f| f.ends_with(".csproj")).collect();
-    let solution = repo.files.iter().find(|f| !f.contains('/') && (f.ends_with(".sln") || f.ends_with(".slnx")));
-    if projects.is_empty() && solution.is_none() {
-        return None;
-    }
-    let contents: Vec<String> = projects.iter().filter_map(|p| repo.read(p)).collect();
-    let sdk = repo.read("global.json").and_then(|text| {
-        let value: Value = serde_json::from_str(&text).ok()?;
-        first_number(value["sdk"]["version"].as_str()?)
-    });
-    let framework = contents.iter().find_map(|c| first_number(c.split("<TargetFramework").nth(1)?.split("</").next()?));
-    Some(DotnetFacts {
-        version: sdk.or(framework).unwrap_or_else(|| DEFAULT_DOTNET.into()),
-        has_tests: contents.iter().any(|c| c.contains("Microsoft.NET.Test.Sdk")),
-        has_editorconfig: repo.has(".editorconfig"),
-        // Sin solución y con un único proyecto en una subcarpeta, `dotnet` no lo encontraría solo
-        solution: solution.or_else(|| projects.first().copied().filter(|_| projects.len() == 1)).cloned(),
-    })
+    let exists = |name: &&str| git(root, &["rev-parse", "--verify", "-q", &format!("refs/heads/{name}")]).is_some();
+    let known = ["main", "master"].into_iter().find(exists).map(str::to_owned);
+    let current = || git(root, &["branch", "--show-current"]).filter(|b| !b.is_empty());
+    known.or_else(current).unwrap_or_else(|| "main".into())
 }
 
 /// Las carpetas que se validan por sí solas; los módulos se validan desde quien los usa.
-fn terraform_dirs(files: &[String]) -> Vec<String> {
-    let dirs: BTreeSet<String> = files
-        .iter()
-        .filter(|f| f.ends_with(".tf"))
-        .map(|f| f.rsplit_once('/').map_or(".", |(dir, _)| dir).to_owned())
-        .filter(|dir| !dir.split('/').any(|part| part == "modules"))
+fn terraform_dirs(repo: &Repo) -> Vec<String> {
+    let folder = |f: &str| f.rsplit_once('/').map_or(".", |(dir, _)| dir).to_owned();
+    let sources = || repo.files.iter().filter(|f| f.ends_with(".tf"));
+    // Un módulo con alias de proveedor no se puede validar solo, esté donde esté
+    let reusable: BTreeSet<String> = sources()
+        .filter(|f| repo.read(f).is_some_and(|text| text.contains("configuration_aliases")))
+        .map(|f| folder(f))
+        .collect();
+    let dirs: BTreeSet<String> = sources()
+        .map(|f| folder(f))
+        .filter(|dir| !reusable.contains(dir) && !dir.split('/').any(|part| part == "modules"))
         .collect();
     dirs.into_iter().collect()
 }

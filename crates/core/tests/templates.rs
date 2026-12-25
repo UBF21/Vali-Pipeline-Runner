@@ -13,7 +13,9 @@ fn node(scripts: &[&str]) -> RepoFacts {
         scripts: scripts.iter().map(|s| (*s).to_owned()).collect(),
         has_tests: true,
         has_tsconfig: false,
+        tsconfig_references: false,
         has_lockfile: true,
+        auditable: true,
     };
     RepoFacts { name: "demo".into(), branch: "main".into(), node: Some(node), ..RepoFacts::default() }
 }
@@ -93,7 +95,7 @@ fn files_add_their_own_checks() {
 
 #[test]
 fn a_dotnet_repo_tests_only_with_a_test_project() {
-    let dotnet = DotnetFacts { version: "10".into(), has_tests: false, has_editorconfig: false, solution: None };
+    let dotnet = DotnetFacts { version: "10".into(), ..DotnetFacts::default() };
     let mut facts =
         RepoFacts { name: "api".into(), branch: "main".into(), dotnet: Some(dotnet), ..RepoFacts::default() };
     assert!(!steps(&facts, "calidad-dotnet").contains("dotnet test"));

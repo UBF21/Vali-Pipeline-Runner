@@ -222,6 +222,7 @@ Añadir una plataforma es añadir un crate; si obliga a tocar el motor, el dise�
 
 **Comandos:** `init`, `templates`, `validate`, `generate`, `run`, `deploy`, `rollback`, `history`, `logs`, `doctor`, `clean`.
 **Códigos de salida:** 0 correcto, 1 falló el pipeline, 2 spec o uso inválido, 3 entorno no listo, 4 bloqueado por una guarda, 130 cancelado.
+**Historial:** guarda la salida tal cual; un test o un análisis que imprima un token lo deja en ese archivo local.
 **Historial:** `.vali-pipeline/history.db`, fuera de git, con corridas, stages y despliegues (commit, imagen actual y anterior).
 
 ## 11. Etapas

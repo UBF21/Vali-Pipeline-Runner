@@ -22,7 +22,11 @@ pub struct NodeFacts {
     /// Hay al menos un archivo de test.
     pub has_tests: bool,
     pub has_tsconfig: bool,
+    /// Un `tsconfig.json` que solo apunta a otros: `tsc --noEmit` no comprobaría nada.
+    pub tsconfig_references: bool,
     pub has_lockfile: bool,
+    /// Hay dependencias en un lockfile que OSV-Scanner sabe leer.
+    pub auditable: bool,
 }
 
 impl PackageManager {
@@ -76,10 +80,15 @@ pub(super) fn quality(node: &NodeFacts, proposal: &mut Proposal) {
     for (script, name) in [("format:check", "Formato"), ("lint", "Lint"), ("typecheck", "Tipos")] {
         if node.has(script) {
             steps.push(step(name, node.run(script)));
-        } else if script == "typecheck" && node.has_tsconfig {
+        } else if script == "typecheck" && node.has_tsconfig && !node.tsconfig_references {
             steps.push(step(name, "npx --no-install tsc --noEmit"));
         } else {
-            proposal.omit(name, &format!("no hay script `{script}`"));
+            let why = if script == "typecheck" && node.tsconfig_references {
+                " y `tsconfig.json` usa `references`"
+            } else {
+                ""
+            };
+            proposal.omit(name, &format!("no hay script `{script}`{why}"));
         }
     }
     tests(node, &mut steps, proposal);

@@ -23,7 +23,7 @@ pub fn review(facts: &RepoFacts, proposal: &mut Proposal) {
         tools.insert(tool.into(), json!(version));
         steps.push(step(name, command));
     };
-    if facts.node.as_ref().is_some_and(|n| n.has_lockfile) {
+    if facts.node.as_ref().is_some_and(|n| n.auditable) {
         add("osv-scanner", "2.8.1", "Dependencias vulnerables", "osv-scanner scan source -r .");
     }
     if facts.dockerfile {

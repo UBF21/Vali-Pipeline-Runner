@@ -115,6 +115,9 @@ fn not_writable(path: &Path, error: std::io::Error) -> Exit {
 fn try_out(location: &Location, path: &Path, mut spec: Value) -> Result<Exit, Exit> {
     let parsed = PipelineSpec::from_json(&spec.to_string()).map_err(|_| Exit::InvalidSpec)?;
     let report = probe(location, &parsed)?;
+    if report.cancelled() {
+        return Ok(Exit::Cancelled);
+    }
     let failed: Vec<&str> =
         report.stages.iter().filter(|s| !s.status.allows_dependents()).map(|s| s.name.as_str()).collect();
     if failed.is_empty() {
