@@ -99,6 +99,9 @@ struct RunArgs {
     /// Prueba la cabeza de este PR y publica el resultado como estado del commit
     #[arg(long, conflicts_with = "event")]
     pr: Option<u64>,
+    /// Permite ejecutar un PR de un fork, si el spec también lo permite. Revisa antes su código
+    #[arg(long, requires = "pr")]
+    allow_fork: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]

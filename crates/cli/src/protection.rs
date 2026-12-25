@@ -6,7 +6,7 @@ use vali_core::spec::{Event, PipelineSpec};
 /// Avisos sobre la protección de las ramas que reciben PR. Vacío si todo concuerda.
 pub fn warnings(provider: &dyn RepoProvider, spec: &PipelineSpec) -> Result<Vec<String>, RepoError> {
     let variable = spec.policy.provider_variable.as_deref().unwrap_or("CI_PROVIDER");
-    let local = provider.variable(variable)?.is_some_and(|value| value == "local");
+    let local = provider.variable(variable)?.is_some_and(|value| value.eq_ignore_ascii_case("local"));
     let context = spec.policy.status_context.as_deref().unwrap_or("ci-ok (local)");
     let needed = if local { context } else { "ci-ok" };
     let mode = if local { "local" } else { "github" };
@@ -16,6 +16,9 @@ pub fn warnings(provider: &dyn RepoProvider, spec: &PipelineSpec) -> Result<Vec<
         if !provider.required_checks(branch)?.iter().any(|check| check == needed) {
             warnings.push(format!("modo {mode}: la rama '{branch}' no exige `{needed}`; un PR podría pasar sin CI"));
         }
+    }
+    if spec.triggers.iter().any(|t| t.event == Event::PullRequest && t.branches.is_empty()) {
+        warnings.push("el trigger pullRequest no nombra ramas: no se puede comprobar su protección".into());
     }
     Ok(warnings)
 }
@@ -53,5 +56,6 @@ mod tests {
         assert_eq!(count(Fake("github", "ci-ok")), 0);
         assert_eq!(count(Fake("local", "ci-ok")), 1);
         assert_eq!(count(Fake("github", "ci-ok (local)")), 1);
+        assert_eq!(count(Fake("Local", "ci-ok")), 1, "GitHub compara sin distinguir mayúsculas");
     }
 }

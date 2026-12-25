@@ -84,11 +84,25 @@ fn check(stage: &PlannedStage) -> Result<(), DialectError> {
     if !starts_well || !stage.name.chars().all(valid) || stage.name == GATE {
         return unsupported("no sirve como id de job (letras, números, '-' y '_'; `ci-ok` está reservado)");
     }
-    let interpreted = |value: &String| value.contains("${{") || value.contains('\n');
-    if stage.steps.iter().flat_map(|s| s.env.values()).any(interpreted) {
-        return unsupported("GitHub interpretaría un valor de `env` con `${{` o con saltos de línea");
+    // Con un daemon del runner, `-v "$PWD:..."` desde una imagen propia montaría una carpeta vacía
+    if stage.image.is_some() && stage.docker {
+        return unsupported("`image` junto con `docker: true` no se comporta igual en GitHub");
+    }
+    let interpreted = |value: &str| value.contains("${{") || value.contains('\n');
+    if workflow_texts(stage).any(interpreted) {
+        return unsupported("GitHub interpretaría un texto con `${{` o con saltos de línea");
     }
     Ok(())
+}
+
+/// Los textos del spec que acaban escritos en el workflow.
+fn workflow_texts(stage: &PlannedStage) -> impl Iterator<Item = &str> {
+    let steps = stage.steps.iter();
+    let env = steps.clone().flat_map(|s| s.env.values());
+    let directories = steps.filter_map(|s| s.working_directory.as_ref());
+    let artifacts = stage.produces.iter().chain(&stage.consumes).map(|a| &a.path);
+    let tools = stage.tools.iter().flat_map(|(name, version)| [name, version]);
+    env.chain(directories).chain(artifacts).chain(tools).chain(&stage.image).map(String::as_str)
 }
 
 fn workflow(spec: &PipelineSpec, jobs: &[Job]) -> Result<String, DialectError> {
@@ -100,7 +114,7 @@ fn workflow(spec: &PipelineSpec, jobs: &[Job]) -> Result<String, DialectError> {
     yaml.line(1, "contents: read");
     yaml.line(0, "jobs:");
     let variable = provider_variable(spec)?;
-    jobs.iter().for_each(|j| job::write(&mut yaml, j, &variable));
+    jobs.iter().for_each(|j| job::write(&mut yaml, j, spec.triggers.len(), &variable));
     gate(&mut yaml, jobs, &variable);
     Ok(yaml.finish())
 }
@@ -142,7 +156,7 @@ fn gate(yaml: &mut Yaml, jobs: &[Job], variable: &str) {
     yaml.line(2, "runs-on: ubuntu-latest");
     yaml.line(2, "steps:");
     yaml.line(3, "- name: Todos los stages en verde");
-    yaml.line(4, "if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}");
+    yaml.line(4, "if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || !contains(needs.*.result, 'success') }}");
     yaml.line(4, "run: exit 1");
     yaml.line(3, "- run: echo correcto");
 }

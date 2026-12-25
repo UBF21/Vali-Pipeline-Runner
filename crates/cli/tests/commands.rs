@@ -62,3 +62,23 @@ fn generate_writes_files_that_check_accepts_until_they_change() {
     std::fs::write(&workflow, "name: escrito a mano\n").unwrap();
     assert_eq!(generate(&[]), Some(3), "no pisa un archivo ajeno");
 }
+
+#[test]
+fn generate_keeps_files_it_cannot_read_and_survives_a_rename_by_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = dir.path().join("spec.json");
+    let generate = |stage: &str| {
+        let text = format!(
+            r#"{{"schemaVersion":1,"name":"x","triggers":[{{"event":"push"}}],"stages":[{{"name":"{stage}","steps":[{{"run":"true"}}]}}]}}"#
+        );
+        std::fs::write(&spec, text).unwrap();
+        vali(&["generate", "--repo", dir.path().to_str().unwrap(), "--spec", spec.to_str().unwrap()]).status.code()
+    };
+    assert_eq!(generate("Test"), Some(0));
+    let binary = dir.path().join(".vali-pipeline/generated/ajeno.bin");
+    std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
+
+    assert_eq!(generate("test"), Some(0));
+    assert!(binary.exists(), "no es nuestro");
+    assert!(dir.path().join(".vali-pipeline/generated/test/01.sh").exists());
+}

@@ -126,3 +126,41 @@ fn what_github_cannot_express_is_rejected() {
         assert!(matches!(render(&spec(stages.clone())), Err(DialectError::Unsupported(_))), "{stages}");
     }
 }
+
+#[test]
+fn report_mode_checks_the_preconditions_outside_the_forgiveness() {
+    let yaml =
+        workflow(json!([{ "name": "a", "mode": "report", "steps": [{ "run": "x", "workingDirectory": "web" }] }]));
+    let a = job(&yaml, "a");
+    assert!(a.contains("test -f") && a.contains("cd 'web'\n") && !a.contains("cd 'web' &&"), "{a}");
+}
+
+#[test]
+fn tools_of_the_repo_never_override_the_spec_and_git_credentials_are_not_left() {
+    let a = job(&workflow(json!([{ "name": "a", "steps": [{ "run": "true" }] }])), "a");
+    assert!(
+        a.contains("MISE_IGNORED_CONFIG_PATHS=$GITHUB_WORKSPACE") && a.contains("persist-credentials: false"),
+        "{a}"
+    );
+}
+
+#[test]
+fn a_stage_limited_to_two_events_does_not_run_on_manual() {
+    let mut value = spec(json!([{ "name": "a", "when": ["pullRequest", "push"], "steps": [{ "run": "true" }] }]));
+    value["triggers"].as_array_mut().unwrap().push(json!({ "event": "manual" }));
+    let yaml = file(&render(&value).unwrap(), WORKFLOW).to_owned();
+    assert!(job(&yaml, "a").contains("github.event_name == 'push'"), "{yaml}");
+    assert!(job(&yaml, "ci-ok").contains("!contains(needs.*.result, 'success')"), "{yaml}");
+}
+
+#[test]
+fn expressions_and_images_with_docker_are_rejected_everywhere() {
+    for stages in [
+        json!([{ "name": "a", "steps": [{ "run": "true", "workingDirectory": "x${{ github.head_ref }}" }] }]),
+        json!([{ "name": "a", "tools": { "node": "${{ x }}" }, "steps": [{ "run": "true" }] }]),
+        json!([{ "name": "a", "produces": [{ "name": "d", "path": "a\nb" }], "steps": [{ "run": "true" }] }]),
+        json!([{ "name": "a", "image": "alpine", "docker": true, "steps": [{ "run": "true" }] }]),
+    ] {
+        assert!(matches!(render(&spec(stages.clone())), Err(DialectError::Unsupported(_))), "{stages}");
+    }
+}

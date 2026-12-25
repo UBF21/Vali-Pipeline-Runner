@@ -26,12 +26,24 @@ pub fn run(repo: &Path, spec: &PipelineSpec, check: bool) -> Result<Exit, Exit> 
     Ok(Exit::Success)
 }
 
-fn verify(repo: &Path, files: &[RenderedFile], stale: &[PathBuf]) -> Exit {
+/// Si el repo tiene un workflow generado, debe corresponder al spec: local y nube no pueden divergir.
+pub fn is_current(repo: &Path, spec: &PipelineSpec) -> bool {
+    if !repo.join(GENERATED_DIR).exists() {
+        return true;
+    }
+    GithubActions.render(spec).is_ok_and(|r| outdated(repo, &r.files).is_empty() && stale(repo, &r.files).is_empty())
+}
+
+fn outdated<'a>(repo: &Path, files: &'a [RenderedFile]) -> Vec<&'a str> {
     // Git puede haber puesto CRLF en la carpeta; eso no es un cambio
     let current = |f: &&RenderedFile| {
         std::fs::read_to_string(repo.join(&f.path)).is_ok_and(|text| text.replace("\r\n", "\n") == f.content)
     };
-    let outdated: Vec<&str> = files.iter().filter(|f| !current(f)).map(|f| f.path.as_str()).collect();
+    files.iter().filter(|f| !current(f)).map(|f| f.path.as_str()).collect()
+}
+
+fn verify(repo: &Path, files: &[RenderedFile], stale: &[PathBuf]) -> Exit {
+    let outdated = outdated(repo, files);
     outdated.iter().for_each(|path| println!("desactualizado: {path}"));
     stale.iter().for_each(|path| println!("sobra: {}", path.display()));
     if outdated.is_empty() && stale.is_empty() {
@@ -48,6 +60,12 @@ fn write(repo: &Path, files: &[RenderedFile], stale: &[PathBuf]) -> Result<(), S
     if let Some(file) = files.iter().find(|f| is_foreign(&repo.join(&f.path))) {
         return Err(format!("{} existe y no lo generó vali-pipeline; muévelo antes", file.path));
     }
+    // Antes de escribir: en Windows, renombrar solo mayúsculas dejaba el script nuevo en la lista de sobrantes
+    for path in stale {
+        std::fs::remove_file(path).map_err(|e| failed(path, e))?;
+        // Solo se quita si quedó vacía
+        let _ = path.parent().map(std::fs::remove_dir);
+    }
     for file in files {
         let path = repo.join(&file.path);
         if let Some(parent) = path.parent() {
@@ -55,27 +73,33 @@ fn write(repo: &Path, files: &[RenderedFile], stale: &[PathBuf]) -> Result<(), S
         }
         std::fs::write(&path, &file.content).map_err(|e| failed(&path, e))?;
     }
-    stale.iter().try_for_each(|path| std::fs::remove_file(path).map_err(|e| failed(path, e)))
+    Ok(())
 }
 
+/// Existe y no lleva nuestra cabecera. Si no se puede leer, también es ajeno.
 fn is_foreign(path: &Path) -> bool {
-    std::fs::read_to_string(path).is_ok_and(|text| !text.starts_with(HEADER))
+    match std::fs::read(path) {
+        Ok(bytes) => !bytes.starts_with(HEADER.as_bytes()),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Scripts generados antes que ya no corresponden a ningún paso.
 fn stale(repo: &Path, files: &[RenderedFile]) -> Vec<PathBuf> {
     let wanted: Vec<PathBuf> = files.iter().map(|f| repo.join(&f.path)).collect();
-    let mut found = Vec::new();
-    let mut pending = vec![repo.join(GENERATED_DIR)];
-    while let Some(dir) = pending.pop() {
-        for path in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) {
-            if path.is_dir() {
-                pending.push(path);
-            } else {
-                found.push(path);
-            }
-        }
-    }
+    let mut found = list_files(&repo.join(GENERATED_DIR));
     found.retain(|path| !wanted.contains(path) && !is_foreign(path));
     found
+}
+
+/// Recursivo y sin seguir enlaces: nada fuera de la carpeta se toca.
+fn list_files(dir: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    entries
+        .flat_map(|entry| match entry.file_type() {
+            Ok(kind) if kind.is_dir() => list_files(&entry.path()),
+            Ok(kind) if kind.is_file() => vec![entry.path()],
+            _ => Vec::new(),
+        })
+        .collect()
 }

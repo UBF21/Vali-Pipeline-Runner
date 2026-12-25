@@ -136,6 +136,8 @@ La primera corrida necesita red para imágenes y dependencias; las siguientes de
 - **Interruptor:** los jobs generados llevan `if: vars.CI_PROVIDER != 'local'`. En local, toda acción que escribe exige `CI_PROVIDER=local` o `--force-local`.
 - **Estado del PR:** `run --pr <n>` prueba el commit cabeza del PR y publica `ci-ok (local)`.
 - **Protección de rama:** GitHub cuenta como correcto un job omitido por `if`. En modo local hay que exigir `ci-ok (local)`, no `ci-ok`; si no, un PR podría pasar sin CI. `doctor` lo comprueba.
+- **Spec y workflow:** si no corresponden, `run --pr` se niega. En modo `github` nada lo impide todavía: añade `generate --check` a tus comprobaciones.
+- **Forks:** hacen falta `policy.allowForks` y además `--allow-fork`.
 - **Límite de confianza:** quien pueda escribir en el repo puede publicar ese estado. Es aceptable en equipos pequeños.
 - **Plan de GitHub:** en un repo privado sin GitHub Pro o Team no hay protección de ramas (comprobado con la API de GitHub). El estado se ve en el PR, pero nada impide el merge.
 

@@ -13,7 +13,7 @@ use vali_execution_docker::DockerEngine;
 
 use crate::pr::{Check, Outcome, check_pull_request};
 use crate::reporter::Reporter;
-use crate::{Exit, Location, RunArgs, engine_exit, load_spec};
+use crate::{Exit, Location, RunArgs, engine_exit, generate, load_spec};
 
 pub fn run(location: &Location, args: &RunArgs) -> Result<Exit, Exit> {
     let spec = load_spec(&location.spec_path())?;
@@ -48,8 +48,12 @@ fn publish(
         Exit::NotReady
     })?;
     let context = spec.policy.status_context.as_deref().unwrap_or("ci-ok (local)");
-    let check = Check { number, local_sha: &sha, context, allow_forks: spec.policy.allow_forks };
+    let check = Check { number, local_sha: &sha, context, allow_forks: spec.policy.allow_forks && args.allow_fork };
     let provider = GhCli { repo: location.repo.clone() };
+    if !generate::is_current(&location.repo, spec) {
+        eprintln!("El workflow generado no corresponde al spec: ejecuta `vali-pipeline generate` y haz commit.");
+        return Err(Exit::Refused);
+    }
     check_pull_request(&provider, &check, || {
         let report = execute(location, args, plan, Some(sha.clone()))?;
         let exit = exit_of(&report);

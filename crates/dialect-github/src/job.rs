@@ -12,31 +12,31 @@ const CONTAINER: &str = "vali-stage";
 const HEAD_SHA: &str = "${{ github.event.pull_request.head.sha || github.sha }}";
 const ALWAYS_AFTER_SETUP: &str = "${{ !cancelled() && steps.setup.outcome == 'success' }}";
 
-pub(crate) fn write(yaml: &mut Yaml, job: &Job, variable: &str) {
-    header(yaml, job, variable);
+pub(crate) fn write(yaml: &mut Yaml, job: &Job, triggers: usize, variable: &str) {
+    header(yaml, job, triggers, variable);
     checkout(yaml, &job.stage);
     setup(yaml, &job.stage);
     job.stage.steps.iter().enumerate().for_each(|(index, step)| run_step(yaml, &job.stage, index, step));
     after_steps(yaml, &job.stage);
 }
 
-fn header(yaml: &mut Yaml, job: &Job, variable: &str) {
+fn header(yaml: &mut Yaml, job: &Job, triggers: usize, variable: &str) {
     let stage = &job.stage;
     yaml.line(1, &format!("{}:", stage.name));
     if !stage.depends_on.is_empty() {
         yaml.line(2, &format!("needs: [{}]", stage.depends_on.join(", ")));
     }
-    yaml.line(2, &format!("if: ${{{{ {} }}}}", condition(&job.events, variable)));
+    yaml.line(2, &format!("if: ${{{{ {} }}}}", condition(&job.events, triggers, variable)));
     yaml.line(2, "runs-on: ubuntu-latest");
     yaml.line(2, &format!("timeout-minutes: {}", stage.timeout.as_secs().div_ceil(60).max(1)));
     yaml.line(2, "steps:");
 }
 
-fn condition(events: &[Event], variable: &str) -> String {
+fn condition(events: &[Event], triggers: usize, variable: &str) -> String {
     let base = format!("vars.{variable} != 'local'");
     let names: Vec<&str> = events.iter().map(|e| event_name(*e)).collect();
     let limited = names.iter().map(|n| format!("github.event_name == '{n}'")).collect::<Vec<_>>().join(" || ");
-    if events.contains(&Event::PullRequest) && events.contains(&Event::Push) {
+    if events.len() == triggers {
         return base;
     }
     format!("{base} && ({limited})")
@@ -54,6 +54,8 @@ fn checkout(yaml: &mut Yaml, stage: &PlannedStage) {
     yaml.line(3, "- uses: actions/checkout@v4");
     yaml.line(4, "with:");
     yaml.line(5, &format!("ref: {HEAD_SHA}"));
+    // El checkout local no tiene credenciales
+    yaml.line(5, "persist-credentials: false");
     if stage.history == History::Full {
         yaml.line(5, "fetch-depth: 0");
     }
@@ -70,7 +72,13 @@ fn setup(yaml: &mut Yaml, stage: &PlannedStage) {
         yaml.line(4, "with:");
         yaml.line(5, &format!("name: {}", artifact.name));
         yaml.line(5, "path: ${{ runner.temp }}/vali-artifacts");
-        yaml.line(3, &format!("- run: tar -xf \"$RUNNER_TEMP/vali-artifacts/{}.tar\"", artifact.name));
+        let restore = format!(
+            "rm -rf -- {}\ntar -xf \"$RUNNER_TEMP/vali-artifacts/{}.tar\"",
+            shell(&artifact.path),
+            artifact.name
+        );
+        yaml.line(3, "- name: Restaurar artefacto");
+        yaml.block(4, "run", &restore);
     }
     yaml.line(3, "- name: Preparar");
     yaml.line(4, "id: setup");
@@ -78,10 +86,13 @@ fn setup(yaml: &mut Yaml, stage: &PlannedStage) {
 }
 
 fn setup_script(stage: &PlannedStage) -> String {
-    let mut lines = vec![
-        "echo \"VALI_SHA=$(git rev-parse HEAD)\" >> \"$GITHUB_ENV\"".to_owned(),
-        "echo \"VALI_SHORT_SHA=$(git rev-parse HEAD | cut -c1-7)\" >> \"$GITHUB_ENV\"".to_owned(),
-    ];
+    let mut variables = vec!["VALI_SHA=$(git rev-parse HEAD)", "VALI_SHORT_SHA=$(git rev-parse HEAD | cut -c1-7)"];
+    if !stage.tools.is_empty() {
+        // Para todos los pasos, no solo para instalar
+        variables.push("MISE_IGNORED_CONFIG_PATHS=$GITHUB_WORKSPACE");
+    }
+    let echoes: Vec<String> = variables.iter().map(|variable| format!("echo \"{variable}\"")).collect();
+    let mut lines = vec![format!("{{ {}; }} >> \"$GITHUB_ENV\"", echoes.join("; "))];
     if !stage.tools.is_empty() {
         let tools: Vec<String> =
             stage.tools.iter().map(|(name, version)| shell(&format!("{name}@{version}"))).collect();
@@ -92,6 +103,10 @@ fn setup_script(stage: &PlannedStage) -> String {
     }
     if let Some(image) = &stage.image {
         lines.push(start_container(stage, image));
+        // El contenedor es root sobre una carpeta del runner: sin esto git se niega
+        lines.push(format!(
+            "docker exec {CONTAINER} sh -c 'git config --global --add safe.directory /workspace || true'"
+        ));
     }
     lines.join("\n")
 }
@@ -99,9 +114,8 @@ fn setup_script(stage: &PlannedStage) -> String {
 /// Un contenedor para todo el stage, como en local: lo que instala un paso lo ve el siguiente.
 fn start_container(stage: &PlannedStage, image: &str) -> String {
     let network = if stage.services.is_empty() { "" } else { " --network host" };
-    let socket = if stage.docker { " -v /var/run/docker.sock:/var/run/docker.sock" } else { "" };
     format!(
-        "docker run -d --name {CONTAINER} --user 0{network}{socket} -v \"$PWD:/workspace\" -w /workspace \
+        "docker run -d --name {CONTAINER} --user 0{network} -v \"$PWD:/workspace\" -w /workspace \
          --entrypoint sh {} -c 'while :; do sleep 3600; done'",
         shell(image)
     )
@@ -118,7 +132,9 @@ fn run_step(yaml: &mut Yaml, stage: &PlannedStage, index: usize, step: &PlannedS
     }
     let command = command(stage, index, step);
     let command = if stage.mode == Mode::Report { forgive_findings(&command) } else { command };
-    yaml.block(4, "run", &command);
+    let mut lines = preconditions(stage, index, step);
+    lines.push(command);
+    yaml.block(4, "run", &lines.join("\n"));
 }
 
 fn step_condition(stage: &PlannedStage, index: usize) -> Option<&'static str> {
@@ -129,13 +145,25 @@ fn step_condition(stage: &PlannedStage, index: usize) -> Option<&'static str> {
     }
 }
 
-fn command(stage: &PlannedStage, index: usize, step: &PlannedStep) -> String {
+fn preconditions(stage: &PlannedStage, index: usize, step: &PlannedStep) -> Vec<String> {
     let script = step_path(stage, index);
     let directory = step.working_directory.as_deref();
+    let mut lines = vec![format!("test -f \"$GITHUB_WORKSPACE/{script}\"")];
     if stage.image.is_none() {
-        let enter = directory.map(|d| format!("cd {} && ", shell(d))).unwrap_or_default();
-        return format!("{enter}sh -e \"$GITHUB_WORKSPACE/{script}\"");
+        lines.extend(directory.map(|d| format!("cd {}", shell(d))));
+        return lines;
     }
+    lines.push(format!("[ \"$(docker inspect -f '{{{{.State.Running}}}}' {CONTAINER})\" = true ]"));
+    lines.extend(directory.map(|d| format!("docker exec {CONTAINER} test -d {}", shell(&format!("/workspace/{d}")))));
+    lines
+}
+
+fn command(stage: &PlannedStage, index: usize, step: &PlannedStep) -> String {
+    let script = step_path(stage, index);
+    if stage.image.is_none() {
+        return format!("sh -e \"$GITHUB_WORKSPACE/{script}\"");
+    }
+    let directory = step.working_directory.as_deref();
     let workdir = directory.map_or_else(|| "/workspace".into(), |d| format!("/workspace/{d}"));
     let env: String = ["CI", "VALI_SHA", "VALI_SHORT_SHA"]
         .into_iter()
@@ -162,7 +190,8 @@ fn after_steps(yaml: &mut Yaml, stage: &PlannedStage) {
     }
     for artifact in &stage.produces {
         let archive = format!("$RUNNER_TEMP/{}.tar", artifact.name);
-        yaml.line(3, &format!("- run: tar -cf \"{archive}\" -- {}", shell(&artifact.path)));
+        yaml.line(3, "- name: Empaquetar artefacto");
+        yaml.block(4, "run", &format!("tar -cf \"{archive}\" -- {}", shell(&artifact.path)));
         yaml.line(3, "- uses: actions/upload-artifact@v4");
         yaml.line(4, "with:");
         yaml.line(5, &format!("name: {}", artifact.name));

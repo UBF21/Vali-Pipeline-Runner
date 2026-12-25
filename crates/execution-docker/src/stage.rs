@@ -138,9 +138,18 @@ impl StageRunner<'_> {
         let steps = self.run_steps(stage, &container, watch);
         // Un servicio caído a mitad invalida el resultado, haya salido como haya salido
         self.check_services(stage)?;
-        steps?;
+        // Con `mode: report` los dependientes corren igual: necesitan los artefactos
+        let reported = matches!(steps, Err(Stop::StepFailed)) && stage.mode == Mode::Report;
+        if !reported {
+            return steps.and_then(|()| self.save_artifacts(stage, &container, watch));
+        }
+        self.save_artifacts(stage, &container, watch)?;
+        steps
+    }
+
+    fn save_artifacts(&self, stage: &PlannedStage, container: &str, watch: Watch) -> Result<(), Stop> {
         for artifact in &stage.produces {
-            self.copy_artifact(&container, artifact, SAVE, watch)?;
+            self.copy_artifact(container, artifact, SAVE, watch)?;
         }
         Ok(())
     }

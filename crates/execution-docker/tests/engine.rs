@@ -225,3 +225,13 @@ fn each_stage_has_its_own_cache_and_artifacts() {
     assert!(run.report.succeeded(), "{output}");
     assert!(output.contains("persiste") && output.contains("aislado") && output.contains("sin-artefactos"), "{output}");
 }
+
+#[test]
+#[ignore = "necesita Docker"]
+fn a_reported_stage_still_hands_over_its_artifacts() {
+    let run = run(json!([
+        { "name": "a", "mode": "report", "produces": [{ "name": "d", "path": "a.txt" }], "steps": [{ "run": "exit 1" }] },
+        { "name": "b", "dependsOn": ["a"], "consumes": ["d"], "steps": [{ "run": "cat a.txt" }] }
+    ]));
+    assert_eq!(run.status("b"), StageStatus::Passed, "{}", run.output());
+}

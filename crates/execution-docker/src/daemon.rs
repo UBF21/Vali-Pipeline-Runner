@@ -17,7 +17,7 @@ pub const HOST: &str = "unix:///run/vali/docker.sock";
 const START_LIMIT: Duration = Duration::from_secs(90);
 /// Restos que la caché de imágenes conservaría de una corrida anterior o interrumpida.
 const SWEEP: &str = "docker ps -aq | xargs -r docker rm -f -v >/dev/null && docker volume prune -af >/dev/null \
-    && docker image prune -f >/dev/null";
+    && docker network prune -f >/dev/null && docker image prune -f >/dev/null";
 
 /// Caché de imágenes de un stage. El candado impide que dos daemons usen el mismo volumen.
 pub struct ImageCache {
