@@ -1,0 +1,4 @@
+/target
+.vali-pipeline/*.local.env
+.vali-pipeline/history.db
+.claude/

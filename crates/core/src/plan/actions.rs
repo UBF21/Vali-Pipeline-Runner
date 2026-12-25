@@ -1,0 +1,71 @@
+//! El catálogo de acciones como scripts POSIX. Los ejecutan igual el motor local y la nube.
+//!
+//! Variables que da quien ejecuta: `VALI_SHORT_SHA` y `VALI_IMAGE_LABEL` (para limpiar lo construido).
+
+use crate::spec::{Action, PipelineSpec, Step};
+
+const INSTALL_DEPENDENCIES: &str = r#"has() { for f in "$@"; do [ -e "$f" ] && return 0; done; return 1; }
+if [ -f bun.lock ] || [ -f bun.lockb ]; then bun install --frozen-lockfile
+elif [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile
+elif [ -f yarn.lock ]; then yarn install --frozen-lockfile
+elif [ -f package-lock.json ]; then npm ci
+elif has ./*.sln ./*.slnx ./*.csproj; then dotnet restore
+else echo "No hay un lockfile ni una solución de .NET en $(pwd)" >&2; exit 1
+fi"#;
+
+/// Herramienta que la acción necesita si el spec no fija otra versión.
+pub(super) fn default_tool(action: Action) -> Option<(&'static str, &'static str)> {
+    match action {
+        Action::ScanImage => Some(("trivy", "0.77.0")),
+        Action::TerraformValidate => Some(("terraform", "1.17.3")),
+        _ => None,
+    }
+}
+
+/// `None` si la acción todavía no se puede ejecutar.
+pub(super) fn script(spec: &PipelineSpec, step: &Step, action: Action) -> Option<String> {
+    match action {
+        Action::InstallDependencies => Some(INSTALL_DEPENDENCIES.to_owned()),
+        Action::BuildImage => build_image(spec, step),
+        Action::ScanImage => Some(format!(
+            "trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress {}",
+            image_reference(step)?
+        )),
+        Action::TerraformValidate => terraform_validate(spec),
+        _ => None,
+    }
+}
+
+fn build_image(spec: &PipelineSpec, step: &Step) -> Option<String> {
+    let image = spec.image(step.params.image.as_deref()?)?;
+    let platform = image.platform.as_ref().map(|p| format!("--platform {} ", quote(p))).unwrap_or_default();
+    Some(format!(
+        "docker build --provenance=false {platform}${{VALI_IMAGE_LABEL:+--label \"$VALI_IMAGE_LABEL\"}} -t {} -f {} {}",
+        image_reference(step)?,
+        quote(&image.dockerfile),
+        quote(&image.context),
+    ))
+}
+
+fn image_reference(step: &Step) -> Option<String> {
+    let name = step.params.image.as_deref()?.to_lowercase();
+    // Con el id de la corrida, dos corridas del mismo commit no se pisan la imagen
+    Some(format!("\"vali-local/{name}:sha-$VALI_SHORT_SHA${{VALI_RUN_ID:+-$VALI_RUN_ID}}\""))
+}
+
+fn terraform_validate(spec: &PipelineSpec) -> Option<String> {
+    let infra = spec.infra.as_ref()?;
+    let mut lines = vec![format!("terraform fmt -check -recursive {}", quote(&infra.root))];
+    for environment in &spec.environments {
+        let dir = quote(&infra.dir.replace("{environment}", &environment.name));
+        lines.push(format!("echo \"-- {}\"", environment.name));
+        lines
+            .push(format!("(cd {dir} && terraform init -backend=false -input=false >/dev/null && terraform validate)"));
+    }
+    Some(lines.join("\n"))
+}
+
+/// Comillas simples de POSIX: nada de lo que hay dentro se interpreta.
+fn quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}

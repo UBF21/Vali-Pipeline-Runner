@@ -1,0 +1,212 @@
+//! Contra Docker real: `cargo test -- --ignored`.
+#![allow(clippy::unwrap_used)]
+
+use std::path::Path;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use vali_core::plan::compile;
+use vali_core::ports::{EngineError, ExecutionEngine, RunContext, RunEvent, RunReport, StageStatus};
+use vali_core::spec::{Event, PipelineSpec};
+use vali_execution_docker::DockerEngine;
+
+struct Run {
+    report: RunReport,
+    events: Vec<RunEvent>,
+}
+
+impl Run {
+    fn status(&self, name: &str) -> StageStatus {
+        self.report.stages.iter().find(|s| s.name == name).unwrap().status
+    }
+
+    fn output(&self) -> String {
+        let lines = self.events.iter().filter_map(|e| match e {
+            RunEvent::Output { line, .. } => Some(line.as_str()),
+            RunEvent::StageProblem { message, .. } => Some(message.as_str()),
+            _ => None,
+        });
+        lines.collect::<Vec<_>>().join("\n")
+    }
+}
+
+fn git(repo: &Path, args: &[&str]) {
+    let identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=true"];
+    assert!(Command::new("git").arg("-C").arg(repo).args(identity).args(args).status().unwrap().success());
+}
+
+fn repo() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "uno\ndos\n").unwrap();
+    git(dir.path(), &["init", "-q"]);
+    // Mismo remoto para que todas las pruebas compartan una caché
+    git(dir.path(), &["remote", "add", "origin", "https://example.com/vali-pruebas.git"]);
+    git(dir.path(), &["add", "."]);
+    git(dir.path(), &["commit", "-qm", "primero"]);
+    git(dir.path(), &["commit", "-qm", "segundo", "--allow-empty"]);
+    dir
+}
+
+fn run_in(repo: &Path, stages: Value, cancel: Arc<AtomicBool>) -> Result<Run, EngineError> {
+    let spec = json!({ "schemaVersion": 1, "name": "prueba", "triggers": [{ "event": "push" }],
+        "images": [{ "name": "app" }], "stages": stages });
+    let plan = compile(&PipelineSpec::from_json(&spec.to_string()).unwrap(), Event::Push).unwrap();
+    let events = Mutex::new(Vec::new());
+    let context = RunContext { repo: repo.to_owned(), jobs: 2, cancel };
+    let report = DockerEngine.run(&plan, &context, &|e| events.lock().unwrap().push(e))?;
+    Ok(Run { report, events: events.into_inner().unwrap() })
+}
+
+fn run(stages: Value) -> Run {
+    run_in(repo().path(), stages, Arc::default()).unwrap()
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn runs_the_clean_commit_not_the_working_tree() {
+    let repo = repo();
+    std::fs::write(repo.path().join("a.txt"), "cambio sin commit\r\n").unwrap();
+    std::fs::write(repo.path().join("nuevo.txt"), "x").unwrap();
+    let stages = json!([
+        { "name": "corto", "steps": [{ "run": "cat a.txt; ls; echo commits=$(git rev-list --count HEAD)" }] },
+        { "name": "completo", "history": "full", "steps": [{ "run": "echo historia=$(git rev-list --count HEAD)" }] }
+    ]);
+    let run = run_in(repo.path(), stages, Arc::default()).unwrap();
+    let output = run.output();
+    assert!(run.report.succeeded(), "{output}");
+    assert!(output.contains("uno") && !output.contains("cambio") && !output.contains("nuevo.txt"), "{output}");
+    assert!(output.contains("commits=1") && output.contains("historia=2"), "{output}");
+    assert!(run.events.iter().any(|e| matches!(e, RunEvent::Warning(w) if w.contains("sin commit"))));
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn failures_follow_the_stage_policy() {
+    let run = run(json!([
+        { "name": "corta", "steps": [{ "run": "false\necho no-debe-salir" }, { "run": "echo tampoco" }] },
+        { "name": "sigue", "failFast": false, "steps": [{ "run": "exit 3" }, { "run": "echo llega" }] },
+        { "name": "avisa", "mode": "report", "steps": [{ "run": "exit 1" }] },
+        { "name": "bloqueado", "dependsOn": ["corta"], "steps": [{ "run": "echo jamas" }] },
+        { "name": "libre", "dependsOn": ["avisa"], "steps": [{ "run": "echo libre-corre" }] }
+    ]));
+    let output = run.output();
+    assert_eq!(run.status("corta"), StageStatus::Failed);
+    assert_eq!(run.status("sigue"), StageStatus::Failed);
+    assert_eq!(run.status("avisa"), StageStatus::Reported);
+    assert_eq!(run.status("bloqueado"), StageStatus::Skipped);
+    assert_eq!(run.status("libre"), StageStatus::Passed);
+    assert!(output.contains("llega") && output.contains("libre-corre"), "{output}");
+    assert!(!output.contains("no-debe-salir") && !output.contains("tampoco") && !output.contains("jamas"), "{output}");
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn stages_share_only_declared_artifacts() {
+    let run = run(json!([
+        { "name": "produce", "produces": [{ "name": "dist", "path": "salida/dist" }],
+          "steps": [{ "run": "mkdir -p salida/dist && echo hecho > salida/dist/x && echo secreto > otro" }] },
+        { "name": "consume", "dependsOn": ["produce"], "consumes": ["dist"], "image": "alpine:3",
+          "steps": [{ "run": "cat salida/dist/x; [ ! -e otro ] && echo aislado" }] }
+    ]));
+    let output = run.output();
+    assert!(run.report.succeeded(), "{output}");
+    assert!(output.contains("hecho") && output.contains("aislado"), "{output}");
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn a_missing_artifact_or_service_is_a_failure_even_in_report_mode() {
+    let run = run(json!([
+        { "name": "artefacto", "mode": "report", "produces": [{ "name": "dist", "path": "no-existe" }],
+          "steps": [{ "run": "true" }] },
+        { "name": "servicio", "mode": "report", "services": [{ "name": "db", "image": "vali-no-existe:0" }],
+          "steps": [{ "run": "true" }] }
+    ]));
+    assert_eq!(run.status("artefacto"), StageStatus::Failed);
+    assert_eq!(run.status("servicio"), StageStatus::Failed);
+    assert!(run.output().contains("no-existe"), "{}", run.output());
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn parallel_stages_install_the_same_tool_from_an_empty_cache() {
+    let version = |name: &str| {
+        json!({ "name": name, "dependsOn": ["vaciar"], "tools": { "gitleaks": "8.30.1" },
+            "steps": [{ "run": "gitleaks version" }] })
+    };
+    let empty = json!({ "name": "vaciar", "steps": [{ "run": "rm -rf /cache/mise" }] });
+    let run = run(json!([empty, version("uno"), version("dos")]));
+    assert!(run.report.succeeded(), "{}", run.output());
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn services_answer_on_localhost_and_by_name() {
+    let run = run(json!([{ "name": "bd", "image": "postgres:17-alpine",
+        "services": [{ "name": "postgres", "image": "postgres:17-alpine", "ready": "pg_isready -U postgres",
+            "env": { "POSTGRES_PASSWORD": { "value": "x" } } }],
+        "steps": [{ "run": "pg_isready -h localhost && pg_isready -h postgres" }] }]));
+    assert!(run.report.succeeded(), "{}", run.output());
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn a_hung_stage_times_out() {
+    let start = Instant::now();
+    let run = run(json!([{ "name": "colgado", "timeoutSeconds": 15, "steps": [{ "run": "sleep 600" }] }]));
+    assert_eq!(run.status("colgado"), StageStatus::TimedOut);
+    assert!(start.elapsed() < Duration::from_secs(120));
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn cancelling_stops_and_cleans() {
+    let (repo, cancel) = (repo(), Arc::new(AtomicBool::new(false)));
+    let stages = json!([{ "name": "largo", "steps": [{ "run": "sleep 600" }] }]);
+    let signal = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(8));
+        signal.store(true, Ordering::SeqCst);
+    });
+    match run_in(repo.path(), stages, cancel) {
+        Ok(run) => assert!(run.report.cancelled()),
+        Err(e) => assert!(matches!(e, EngineError::Cancelled)),
+    }
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn builds_an_image_from_inside_a_stage() {
+    let repo = repo();
+    std::fs::write(repo.path().join("Dockerfile"), "FROM alpine:3\nCOPY a.txt /\n").unwrap();
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-qm", "imagen"]);
+    let stages = json!([{ "name": "imagen", "docker": true, "steps": [
+        { "action": "BuildImage", "params": { "image": "app" } },
+        { "run": "docker run --rm \"vali-local/app:sha-$VALI_SHORT_SHA-$VALI_RUN_ID\" cat /a.txt" }] }]);
+    let run = run_in(repo.path(), stages, Arc::default()).unwrap();
+    assert!(run.report.succeeded() && run.output().contains("dos"), "{}", run.output());
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn report_mode_does_not_hide_a_check_that_never_ran() {
+    let run = run(json!([
+        { "name": "falta", "mode": "report", "steps": [{ "run": "herramienta-que-no-existe" }] },
+        { "name": "muerto", "mode": "report", "steps": [{ "run": "kill -9 $$" }] }
+    ]));
+    assert_eq!(run.status("falta"), StageStatus::Failed, "{}", run.output());
+    assert_eq!(run.status("muerto"), StageStatus::Failed, "{}", run.output());
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn a_service_that_dies_fails_the_stage() {
+    let run = run(json!([{ "name": "bd", "services": [{ "name": "db", "image": "alpine:3" }],
+        "steps": [{ "run": "sleep 3" }] }]));
+    assert_eq!(run.status("bd"), StageStatus::Failed, "{}", run.output());
+}

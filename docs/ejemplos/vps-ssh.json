@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "name": "api-ejemplo",
+  "policy": {
+    "providerVariable": "CI_PROVIDER",
+    "statusContext": "ci-ok (local)",
+    "allowForks": false
+  },
+  "tools": {
+    "node": "24",
+    "bun": "1.3"
+  },
+  "triggers": [
+    {
+      "event": "pullRequest",
+      "branches": [
+        "main"
+      ]
+    },
+    {
+      "event": "push",
+      "branches": [
+        "main"
+      ]
+    }
+  ],
+  "images": [
+    {
+      "name": "api",
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "platform": "linux/amd64"
+    }
+  ],
+  "secrets": [
+    {
+      "name": "MIGRATION_TOKEN",
+      "source": {
+        "kind": "native"
+      }
+    }
+  ],
+  "environments": [
+    {
+      "name": "prod",
+      "branch": "main",
+      "protected": true,
+      "deployEnabled": true,
+      "variables": {
+        "SMOKE_URL": "http://10.0.0.5:8080/health"
+      },
+      "identity": {
+        "kind": "ssh",
+        "host": "10.0.0.5",
+        "port": 22,
+        "user": "deploy",
+        "keyPathVariable": "VPS_SSH_KEY_PATH",
+        "hostKeyFingerprint": "SHA256:REEMPLAZAR",
+        "requiresVpn": true
+      },
+      "registry": {
+        "kind": "ssh-transfer",
+        "keepVersions": 3
+      },
+      "target": {
+        "kind": "ssh-compose",
+        "remotePath": "/opt/api-ejemplo",
+        "composeFile": "docker-compose.prod.yml",
+        "service": "api"
+      }
+    }
+  ],
+  "stages": [
+    {
+      "name": "revision-estatica",
+      "template": "revision-estatica@1",
+      "mode": "block",
+      "failFast": false,
+      "history": "full",
+      "tools": {
+        "gitleaks": "8.30.1",
+        "osv-scanner": "2.8.1",
+        "hadolint": "2.17.0",
+        "shellcheck": "0.12.0",
+        "actionlint": "1.7.12"
+      },
+      "steps": [
+        {
+          "name": "Secretos",
+          "run": "gitleaks git --redact --no-banner ."
+        },
+        {
+          "name": "Dependencias vulnerables",
+          "run": "osv-scanner scan source -r ."
+        },
+        {
+          "name": "Dockerfile",
+          "run": "hadolint --failure-threshold warning Dockerfile"
+        },
+        {
+          "name": "Scripts de shell",
+          "run": "git ls-files -z '*.sh' | xargs -0 -r shellcheck --severity=warning"
+        },
+        {
+          "name": "Workflows",
+          "run": "actionlint -ignore 'shellcheck reported issue.+:(info|style):'"
+        }
+      ]
+    },
+    {
+      "name": "sast",
+      "template": "sast@1",
+      "mode": "block",
+      "image": "semgrep/semgrep:1.182.1",
+      "steps": [
+        {
+          "run": "semgrep scan --config p/typescript --config p/security-audit --metrics=off --error src"
+        }
+      ]
+    },
+    {
+      "name": "calidad",
+      "template": "calidad-node@1",
+      "mode": "block",
+      "steps": [
+        {
+          "action": "InstallDependencies"
+        },
+        {
+          "name": "Tipos",
+          "run": "bun run typecheck"
+        },
+        {
+          "name": "Tests con cobertura",
+          "run": "bun run test:cov"
+        },
+        {
+          "name": "Build",
+          "run": "bun run build"
+        }
+      ]
+    },
+    {
+      "name": "integracion",
+      "template": "integracion-node@1",
+      "mode": "block",
+      "services": [
+        {
+          "name": "postgres",
+          "image": "postgres:17-alpine",
+          "ready": "pg_isready -U postgres",
+          "env": {
+            "POSTGRES_PASSWORD": {
+              "value": "int-test"
+            },
+            "POSTGRES_DB": {
+              "value": "test"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "action": "InstallDependencies"
+        },
+        {
+          "run": "bun run test:int",
+          "env": {
+            "INT_DB_PORT": {
+              "value": "5432"
+            },
+            "INT_DB_NAME": {
+              "value": "test"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "imagen",
+      "template": "imagen@1",
+      "when": [
+        "pullRequest"
+      ],
+      "docker": true,
+      "steps": [
+        {
+          "action": "BuildImage",
+          "params": {
+            "image": "api"
+          }
+        },
+        {
+          "action": "ScanImage",
+          "params": {
+            "image": "api"
+          }
+        }
+      ]
+    },
+    {
+      "name": "publicar",
+      "when": [
+        "push"
+      ],
+      "access": "deploy",
+      "docker": true,
+      "dependsOn": [
+        "revision-estatica",
+        "sast",
+        "calidad",
+        "integracion"
+      ],
+      "steps": [
+        {
+          "action": "BuildImage",
+          "params": {
+            "image": "api"
+          }
+        },
+        {
+          "action": "ScanImage",
+          "params": {
+            "image": "api"
+          }
+        },
+        {
+          "action": "PublishImage",
+          "params": {
+            "image": "api"
+          }
+        }
+      ],
+      "runner": "local"
+    },
+    {
+      "name": "desplegar",
+      "when": [
+        "push"
+      ],
+      "access": "deploy",
+      "dependsOn": [
+        "publicar"
+      ],
+      "steps": [
+        {
+          "action": "RunMigrations",
+          "params": {
+            "image": "api",
+            "command": "bun run migrate"
+          },
+          "env": {
+            "MIGRATION_TOKEN": {
+              "secret": "MIGRATION_TOKEN"
+            }
+          }
+        },
+        {
+          "action": "DeployApp",
+          "params": {
+            "image": "api"
+          }
+        },
+        {
+          "action": "SmokeTest",
+          "env": {
+            "URL": {
+              "var": "SMOKE_URL"
+            }
+          }
+        }
+      ],
+      "runner": "local"
+    }
+  ]
+}
