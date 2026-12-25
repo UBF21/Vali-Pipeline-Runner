@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "name": "demo-api",
+  "tools": { "node": "24" },
+  "triggers": [
+    { "event": "pullRequest", "branches": ["main"] },
+    { "event": "push", "branches": ["main"] }
+  ],
+  "images": [{ "name": "demo" }],
+  "stages": [
+    {
+      "name": "revision-estatica",
+      "template": "revision-estatica@1",
+      "failFast": false,
+      "history": "full",
+      "tools": { "gitleaks": "8.30.1", "hadolint": "2.17.0" },
+      "steps": [
+        { "name": "Secretos", "run": "gitleaks git --redact --no-banner ." },
+        { "name": "Dockerfile", "run": "hadolint --failure-threshold warning Dockerfile" }
+      ]
+    },
+    {
+      "name": "calidad",
+      "produces": [{ "name": "fuentes", "path": "src" }],
+      "steps": [{ "action": "InstallDependencies" }, { "name": "Tests", "run": "npm test" }]
+    },
+    {
+      "name": "integracion",
+      "services": [
+        {
+          "name": "postgres",
+          "image": "postgres:17-alpine",
+          "env": { "POSTGRES_PASSWORD": { "value": "solo-pruebas" } },
+          "ready": "pg_isready -h 127.0.0.1 -U postgres"
+        }
+      ],
+      "steps": [
+        { "action": "InstallDependencies" },
+        {
+          "name": "Tests de integración",
+          "run": "npm run test:int",
+          "env": { "DATABASE_URL": { "value": "postgres://postgres:solo-pruebas@postgres:5432/postgres" } }
+        }
+      ]
+    },
+    {
+      "name": "imagen",
+      "dependsOn": ["calidad"],
+      "consumes": ["fuentes"],
+      "docker": true,
+      "steps": [
+        { "action": "BuildImage", "params": { "image": "demo" } },
+        {
+          "name": "La imagen responde",
+          "run": "docker run -d --name demo vali-local/demo:sha-$VALI_SHORT_SHA\nfor i in $(seq 1 20); do docker exec demo wget -qO- http://127.0.0.1:3000/health && exit 0; sleep 1; done\ndocker logs demo; exit 1"
+        }
+      ]
+    }
+  ]
+}

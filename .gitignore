@@ -2,3 +2,4 @@
 .vali-pipeline/*.local.env
 .vali-pipeline/history.db
 .claude/
+docs/alcance-original/
