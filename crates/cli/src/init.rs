@@ -12,7 +12,7 @@ use crate::detect::detect;
 use crate::run::probe;
 use crate::{Exit, Location};
 
-const IGNORED: [&str; 2] = [".vali-pipeline/*.local.env", ".vali-pipeline/history.db"];
+const IGNORED: [&str; 2] = [".vali-pipeline/*.local.env", ".vali-pipeline/history.db*"];
 /// Un secreto expuesto hay que rotarlo, no posponerlo.
 const ALWAYS_BLOCK: &str = "secretos";
 

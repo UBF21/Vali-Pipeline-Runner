@@ -3,6 +3,7 @@
 mod detect;
 mod doctor;
 mod generate;
+mod history;
 mod init;
 mod pr;
 mod protection;
@@ -93,6 +94,20 @@ enum Command {
     },
     /// Comprueba que la máquina y el repo estén listos
     Doctor,
+    /// Corridas anteriores, de la más reciente a la más antigua
+    History {
+        /// Solo las que no terminaron bien
+        #[arg(long)]
+        failed: bool,
+        #[arg(long, default_value_t = 20)]
+        limit: i64,
+    },
+    /// La salida de una corrida
+    Logs {
+        run: i32,
+        #[arg(long)]
+        stage: Option<String>,
+    },
     /// Borra restos de corridas interrumpidas
     Clean {
         /// Borra también las cachés de herramientas y dependencias
@@ -165,6 +180,8 @@ fn main() -> ExitCode {
             load_spec(&cli.location.spec_path()).and_then(|spec| generate::run(&cli.location.repo, &spec, *check))
         }
         Command::Doctor => Ok(doctor::run(&cli.location.repo, &cli.location.spec_path())),
+        Command::History { failed, limit } => history::list(&cli.location.repo, *failed, *limit),
+        Command::Logs { run, stage } => history::logs(&cli.location.repo, *run, stage.as_deref()),
         Command::Clean { cache, force } => clean(*cache, *force),
     };
     exit.unwrap_or_else(|exit| exit).into()

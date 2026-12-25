@@ -72,7 +72,8 @@ Un stage por herramienta sería más lento, y GitHub redondea cada job al minuto
 
 | Stage | Contenido |
 |---|---|
-| `revision-estatica` | Gitleaks, OSV-Scanner, Hadolint, ShellCheck, actionlint y Trivy `config` |
+| `secretos` | Gitleaks. Va aparte porque nunca pasa a `report` |
+| `revision-estatica` | OSV-Scanner, Hadolint, ShellCheck, actionlint y Trivy `config` |
 | `sast` | Semgrep, con su propia imagen |
 | `calidad` | Formato, lint, tipos, tests y build |
 | `integracion` | Tests con servicios |

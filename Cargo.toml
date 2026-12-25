@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-github"]
+members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-github", "crates/history-sqlite"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,7 @@ tempfile = "3"
 vali-core = { path = "crates/core" }
 vali-dialect-github = { path = "crates/dialect-github" }
 vali-execution-docker = { path = "crates/execution-docker" }
+vali-history-sqlite = { path = "crates/history-sqlite" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

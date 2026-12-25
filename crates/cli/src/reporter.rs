@@ -86,7 +86,7 @@ fn icon(status: StageStatus) -> &'static str {
     }
 }
 
-fn label(status: StageStatus) -> &'static str {
+pub fn label(status: StageStatus) -> &'static str {
     match status {
         StageStatus::Passed => "correcto",
         StageStatus::Reported => "con hallazgos (solo informa)",

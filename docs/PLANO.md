@@ -111,8 +111,7 @@ Compilar, testear y revisar código van con `run`: cada proyecto ya tiene sus co
 5. **Imagen base:** Ubuntu 24.04 con git, curl, jq, `libatomic1` (lo exige Node 26) y el cliente de Docker. El Dockerfile va dentro del binario y se construye en local. Las herramientas se instalan con `mise` en un volumen de caché.
 6. **Fin:** contenedores, redes y volúmenes de la corrida se borran siempre, con éxito, fallo, timeout o Ctrl+C. `clean` recoge lo que deje un corte de luz, usando etiquetas de Docker.
 
-`run --dirty` prueba cambios sin commit, pero no puede publicar estado ni desplegar.
-`run --from=<stage>` reutiliza artefactos solo si coinciden el commit y el spec.
+Pendientes: `run --dirty` (probar cambios sin commit) y `run --from=<stage>`.
 La primera corrida necesita red para imágenes y dependencias; las siguientes dependen de la caché.
 
 **Docker por stage:** con `docker: true` el stage usa un daemon propio y desechable. Lo que un paso cree muere con él y `docker run -v "$PWD:…"` monta el código.

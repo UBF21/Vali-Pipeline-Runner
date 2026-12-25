@@ -22,6 +22,7 @@ commit "demo"
 echo "== En verde"
 "$bin" run --repo "$work"
 
+[ -z "$(git -C "$work" status --porcelain)" ] || { echo "ERROR: la corrida dejó archivos sin ignorar" >&2; exit 1; }
 echo "== Con un test roto"
 sed "s/validateNote('comprar pan'), null/validateNote('comprar pan'), 'fallo provocado'/" \
   "$work/test/unit.test.js" >"$work/test/unit.test.js.tmp"
@@ -30,4 +31,7 @@ commit "fallo provocado"
 code=0
 "$bin" run --repo "$work" || code=$?
 [ "$code" = 1 ] || { echo "ERROR: se esperaba salida 1 y hubo $code" >&2; exit 1; }
-echo "OK: en verde pasa y con el test roto falla"
+history="$("$bin" history --repo "$work" --failed)"
+"$bin" logs 2 --repo "$work" --stage calidad | grep -q "fallo provocado" || { echo "ERROR: el historial no guardó la salida" >&2; exit 1; }
+printf '%s\n' "$history"
+echo "OK: en verde pasa, con el test roto falla y queda en el historial"

@@ -17,6 +17,7 @@ serde_json.workspace = true
 vali-core.workspace = true
 vali-dialect-github.workspace = true
 vali-execution-docker.workspace = true
+vali-history-sqlite.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -1,0 +1,17 @@
+CREATE TABLE runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    started_at BIGINT NOT NULL,
+    commit_sha TEXT NOT NULL,
+    event TEXT NOT NULL,
+    succeeded BOOLEAN NOT NULL,
+    cancelled BOOLEAN NOT NULL
+);
+
+CREATE TABLE stages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    run_id INTEGER NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    millis BIGINT NOT NULL,
+    log TEXT NOT NULL
+);

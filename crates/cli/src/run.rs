@@ -11,6 +11,7 @@ use vali_core::spec::{Event, PipelineSpec};
 use vali_dialect_github::GhCli;
 use vali_execution_docker::DockerEngine;
 
+use crate::history::Recorder;
 use crate::pr::{Check, Outcome, check_pull_request};
 use crate::reporter::Reporter;
 use crate::{EventArg, Exit, Location, RunArgs, engine_exit, generate, load_spec};
@@ -90,8 +91,18 @@ fn execute(
 ) -> Result<RunReport, Exit> {
     let context = RunContext { repo: location.repo.clone(), jobs: args.jobs, commit, cancel: cancel_on_ctrl_c()? };
     let reporter = Reporter::new(args.verbose);
-    let report = DockerEngine.run(plan, &context, &|event| reporter.show(event)).map_err(engine_exit)?;
+    let recorder = Recorder::start();
+    // Antes de correr: es el commit que se va a copiar
+    let sha = git(&location.repo, &["rev-parse", "HEAD"]).unwrap_or_default();
+    let on_event = |event| {
+        recorder.observe(&event);
+        reporter.show(event);
+    };
+    let report = DockerEngine.run(plan, &context, &on_event).map_err(engine_exit)?;
     reporter.summary(&report, &plan.omitted);
+    if let Some(id) = recorder.save(&location.repo, sha, &format!("{:?}", plan.event), &report) {
+        println!("Guardada como corrida #{id} (`vali-pipeline logs {id}`)");
+    }
     Ok(report)
 }
 
