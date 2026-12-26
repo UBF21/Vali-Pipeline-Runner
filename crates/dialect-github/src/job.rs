@@ -2,10 +2,10 @@
 
 use vali_core::plan::{PlannedStage, PlannedStep};
 use vali_core::spec::{Event, History, Mode};
+use vali_dialect_common::yaml::{Yaml, quote};
+use vali_dialect_common::{Job, shell_quote as shell, step_path};
 
-use crate::Job;
-use crate::scripts::{container_name, quote as shell, services_path, step_path};
-use crate::yaml::{Yaml, quote};
+use crate::scripts::{container_name, services_path};
 
 const CONTAINER: &str = "vali-stage";
 /// El motor local prueba el commit cabeza del PR, no el de la fusión simulada.

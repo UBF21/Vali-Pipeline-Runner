@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 serde_json.workspace = true
 vali-core.workspace = true
+vali-dialect-common.workspace = true
 
 [lints]
 workspace = true

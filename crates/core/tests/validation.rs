@@ -157,6 +157,11 @@ fn v19_names_and_paths() {
     assert_breaks(Rule::V19, |s| stage(s, "sast")["steps"][0]["workingDirectory"] = json!("../fuera"));
     assert_breaks(Rule::V19, |s| s["images"][0]["context"] = json!("/etc"));
     assert_breaks(Rule::V19, |s| s["tools"] = json!({ "--help": "1" }));
+    // Acaban como claves del YAML que escriben los dialectos
+    assert_breaks(Rule::V19, |s| {
+        stage(s, "calidad")["services"] =
+            json!([{ "name": "db", "image": "postgres:17", "env": { "A: x\n#": { "value": "1" } } }]);
+    });
 }
 
 #[test]

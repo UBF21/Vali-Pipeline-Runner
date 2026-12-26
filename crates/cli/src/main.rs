@@ -91,8 +91,11 @@ enum Command {
     Deploy(DeployArgs),
     /// Vuelve a la revisión anterior de un ambiente, sin reconstruir
     Rollback(DeployArgs),
-    /// Escribe el workflow de GitHub y sus scripts
+    /// Escribe el pipeline de GitHub o GitLab y sus scripts
     Generate {
+        /// Añade ese proveedor; sin indicarlo se rehacen los que ya hay (GitHub si no hay ninguno)
+        #[arg(long, value_enum)]
+        provider: Option<generate::Provider>,
         /// Solo comprueba que estén al día
         #[arg(long)]
         check: bool,
@@ -207,9 +210,8 @@ fn main() -> ExitCode {
         Command::Run(args) => run::run(&cli.location, args),
         Command::Deploy(args) => deploy::run(&cli.location, args, deploy::Kind::Deploy),
         Command::Rollback(args) => deploy::run(&cli.location, args, deploy::Kind::Rollback),
-        Command::Generate { check } => {
-            load_spec(&cli.location.spec_path()).and_then(|spec| generate::run(&cli.location.repo, &spec, *check))
-        }
+        Command::Generate { check, provider } => load_spec(&cli.location.spec_path())
+            .and_then(|spec| generate::run(&cli.location.repo, &spec, *check, *provider)),
         Command::Doctor => Ok(doctor::run(&cli.location.repo, &cli.location.spec_path())),
         Command::History { failed, limit } => history::list(&cli.location.repo, *failed, *limit),
         Command::Logs { run, stage } => history::logs(&cli.location.repo, *run, stage.as_deref()),

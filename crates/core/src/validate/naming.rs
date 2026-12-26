@@ -36,6 +36,7 @@ fn check_stage(stage: &Stage, out: &mut Vec<Finding>) {
     let services: Vec<&str> = stage.services.iter().map(|s| s.name.as_str()).collect();
     unique("servicio", &services, out);
     services.iter().for_each(|n| simple("servicio", n, out));
+    stage.services.iter().flat_map(|s| s.env.keys()).for_each(|n| simple("variable", n, out));
     for artifact in &stage.produces {
         simple("artefacto", &artifact.name, out);
         path("artefacto", &artifact.path, out);

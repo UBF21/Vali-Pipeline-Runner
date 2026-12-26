@@ -16,6 +16,7 @@ fs4 = "1"
 serde_json.workspace = true
 vali-core.workspace = true
 vali-dialect-github.workspace = true
+vali-dialect-gitlab.workspace = true
 vali-execution-docker.workspace = true
 vali-history-sqlite.workspace = true
 vali-provider-aws.workspace = true

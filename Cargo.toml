@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-github", "crates/history-sqlite", "crates/provider-aws", "crates/provider-ssh"]
+members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-common", "crates/dialect-github", "crates/dialect-gitlab", "crates/history-sqlite", "crates/provider-aws", "crates/provider-ssh"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,7 +14,9 @@ serde_json = { version = "1.0", features = ["preserve_order"] }
 thiserror = "2.0"
 tempfile = "3"
 vali-core = { path = "crates/core" }
+vali-dialect-common = { path = "crates/dialect-common" }
 vali-dialect-github = { path = "crates/dialect-github" }
+vali-dialect-gitlab = { path = "crates/dialect-gitlab" }
 vali-execution-docker = { path = "crates/execution-docker" }
 vali-history-sqlite = { path = "crates/history-sqlite" }
 vali-provider-aws = { path = "crates/provider-aws" }

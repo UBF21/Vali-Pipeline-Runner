@@ -2,14 +2,64 @@
 
 use std::path::{Path, PathBuf};
 
-use vali_core::ports::{PipelineDialect, RenderedFile};
+use clap::ValueEnum;
+use vali_core::ports::{DialectError, PipelineDialect, Rendered, RenderedFile};
 use vali_core::spec::PipelineSpec;
-use vali_dialect_github::{GENERATED_DIR, GithubActions, HEADER};
+use vali_dialect_github::{GENERATED_DIR, GithubActions, HEADER, WORKFLOW};
+use vali_dialect_gitlab::{GitlabCi, PIPELINE};
 
 use crate::Exit;
 
-pub fn run(repo: &Path, spec: &PipelineSpec, check: bool) -> Result<Exit, Exit> {
-    let rendered = GithubActions.render(spec).map_err(|e| {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Provider {
+    Github,
+    Gitlab,
+}
+
+impl Provider {
+    fn main_file(self) -> &'static str {
+        match self {
+            Self::Github => WORKFLOW,
+            Self::Gitlab => PIPELINE,
+        }
+    }
+
+    fn dialect(self) -> &'static dyn PipelineDialect {
+        match self {
+            Self::Github => &GithubActions,
+            Self::Gitlab => &GitlabCi,
+        }
+    }
+}
+
+/// Los proveedores que el repo ya usa más el pedido; sin ninguno, GitHub.
+fn selected(repo: &Path, requested: Option<Provider>) -> Vec<Provider> {
+    let used = |p: &Provider| Some(*p) == requested || is_generated(&repo.join(p.main_file()));
+    let found: Vec<Provider> = [Provider::Github, Provider::Gitlab].into_iter().filter(used).collect();
+    if found.is_empty() { vec![Provider::Github] } else { found }
+}
+
+/// Los archivos de todos juntos: comparten los scripts y ninguno puede borrar los del otro.
+fn render(spec: &PipelineSpec, providers: &[Provider]) -> Result<Rendered, DialectError> {
+    let mut all = Rendered { files: Vec::new(), omitted: Vec::new() };
+    for provider in providers {
+        let rendered = provider.dialect().render(spec)?;
+        for file in rendered.files {
+            if !all.files.iter().any(|f| f.path == file.path) {
+                all.files.push(file);
+            }
+        }
+        for stage in rendered.omitted {
+            if !all.omitted.iter().any(|o| o.stage == stage.stage) {
+                all.omitted.push(stage);
+            }
+        }
+    }
+    Ok(all)
+}
+
+pub fn run(repo: &Path, spec: &PipelineSpec, check: bool, provider: Option<Provider>) -> Result<Exit, Exit> {
+    let rendered = render(spec, &selected(repo, provider)).map_err(|e| {
         eprintln!("{e}");
         Exit::InvalidSpec
     })?;
@@ -26,12 +76,13 @@ pub fn run(repo: &Path, spec: &PipelineSpec, check: bool) -> Result<Exit, Exit> 
     Ok(Exit::Success)
 }
 
-/// Si el repo tiene un workflow generado, debe corresponder al spec: local y nube no pueden divergir.
+/// Si el repo tiene archivos generados, debe corresponder al spec: local y nube no pueden divergir.
 pub fn is_current(repo: &Path, spec: &PipelineSpec) -> bool {
     if !repo.join(GENERATED_DIR).exists() {
         return true;
     }
-    GithubActions.render(spec).is_ok_and(|r| outdated(repo, &r.files).is_empty() && stale(repo, &r.files).is_empty())
+    render(spec, &selected(repo, None))
+        .is_ok_and(|r| outdated(repo, &r.files).is_empty() && stale(repo, &r.files).is_empty())
 }
 
 fn outdated<'a>(repo: &Path, files: &'a [RenderedFile]) -> Vec<&'a str> {
@@ -74,6 +125,10 @@ fn write(repo: &Path, files: &[RenderedFile], stale: &[PathBuf]) -> Result<(), S
         std::fs::write(&path, &file.content).map_err(|e| failed(&path, e))?;
     }
     Ok(())
+}
+
+fn is_generated(path: &Path) -> bool {
+    path.exists() && !is_foreign(path)
 }
 
 /// Existe y no lleva nuestra cabecera. Si no se puede leer, también es ajeno.

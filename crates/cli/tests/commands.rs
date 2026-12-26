@@ -64,6 +64,37 @@ fn generate_writes_files_that_check_accepts_until_they_change() {
 }
 
 #[test]
+fn each_provider_keeps_its_own_file_and_they_share_the_scripts() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().to_str().unwrap().to_owned();
+    let spec = example().to_str().unwrap().to_owned();
+    let generate = |extra: &[&str]| {
+        let mut args = vec!["generate", "--repo", &repo, "--spec", &spec];
+        args.extend_from_slice(extra);
+        vali(&args).status.code()
+    };
+    assert_eq!(generate(&["--provider", "gitlab"]), Some(0));
+    let github = dir.path().join(".github/workflows/vali-pipeline.yml");
+    let gitlab = dir.path().join(".gitlab-ci.yml");
+    assert!(gitlab.exists() && !github.exists(), "solo el pedido");
+
+    assert_eq!(generate(&["--provider", "github"]), Some(0));
+    assert!(gitlab.exists() && github.exists());
+    assert_eq!(generate(&["--check"]), Some(0));
+
+    std::fs::write(
+        &gitlab,
+        format!(
+            "{}
+",
+            std::fs::read_to_string(&gitlab).unwrap()
+        ),
+    )
+    .unwrap();
+    assert_eq!(generate(&["--check"]), Some(1), "se comprueban los dos");
+}
+
+#[test]
 fn generate_keeps_files_it_cannot_read_and_survives_a_rename_by_case() {
     let dir = tempfile::tempdir().unwrap();
     let spec = dir.path().join("spec.json");

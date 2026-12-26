@@ -800,11 +800,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "vali-dialect-common"
+version = "0.1.0"
+dependencies = [
+ "vali-core",
+]
+
+[[package]]
 name = "vali-dialect-github"
 version = "0.1.0"
 dependencies = [
  "serde_json",
  "vali-core",
+ "vali-dialect-common",
+]
+
+[[package]]
+name = "vali-dialect-gitlab"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "vali-core",
+ "vali-dialect-common",
 ]
 
 [[package]]
@@ -838,6 +855,7 @@ dependencies = [
  "tempfile",
  "vali-core",
  "vali-dialect-github",
+ "vali-dialect-gitlab",
  "vali-execution-docker",
  "vali-history-sqlite",
  "vali-provider-aws",

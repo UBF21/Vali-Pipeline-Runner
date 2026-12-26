@@ -2,26 +2,23 @@
 
 use vali_core::plan::{PlannedService, PlannedStage};
 use vali_core::ports::RenderedFile;
-
-use crate::{GENERATED_DIR, HEADER};
-
-pub fn step_path(stage: &PlannedStage, index: usize) -> String {
-    format!("{GENERATED_DIR}/{}/{:02}.sh", stage.name, index + 1)
-}
+use vali_dialect_common::{GENERATED_DIR, HEADER, shell_quote as quote, step_files};
 
 pub fn services_path(stage: &PlannedStage) -> String {
     format!("{GENERATED_DIR}/{}/services.sh", stage.name)
 }
 
 pub fn files(stage: &PlannedStage) -> Vec<RenderedFile> {
-    let step = |(index, script): (usize, &str)| RenderedFile {
-        path: step_path(stage, index),
-        content: format!("{HEADER}\n{script}\n"),
-    };
-    let mut files: Vec<RenderedFile> = stage.steps.iter().map(|s| s.script.as_str()).enumerate().map(step).collect();
+    let mut files: Vec<RenderedFile> = step_files(stage).collect();
     if !stage.services.is_empty() {
         let content: String = stage.services.iter().map(service).collect();
-        files.push(RenderedFile { path: services_path(stage), content: format!("{HEADER}\n{content}") });
+        files.push(RenderedFile {
+            path: services_path(stage),
+            content: format!(
+                "{HEADER}
+{content}"
+            ),
+        });
     }
     files
 }
@@ -47,9 +44,4 @@ fn service(service: &PlannedService) -> String {
         ));
     }
     script
-}
-
-/// Comillas simples de POSIX.
-pub fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
 }

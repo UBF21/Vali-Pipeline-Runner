@@ -140,6 +140,17 @@ La primera corrida necesita red para imágenes y dependencias; las siguientes de
 - **Límite de confianza:** quien pueda escribir en el repo puede publicar ese estado. Es aceptable en equipos pequeños.
 - **Plan de GitHub:** en un repo privado sin GitHub Pro o Team no hay protección de ramas (comprobado con la API de GitHub). El estado se ve en el PR, pero nada impide el merge.
 
+### GitLab
+
+`generate --provider gitlab` escribe `.gitlab-ci.yml` con los mismos scripts; sin `--provider` se rehacen los proveedores que el repo ya tiene. El interruptor es la variable de CI/CD `CI_PROVIDER`.
+
+- Sin imagen propia, el job usa `ubuntu:24.04` con los paquetes de la imagen base y `mise`; se instalan en cada corrida (no hay caché).
+- `docker: true` usa Docker-en-Docker: el runner necesita modo privilegiado.
+- Un servicio responde por su nombre, no en `localhost`: si el stage lo usa por `localhost`, se rechaza (V16). `ready` no se ejecuta; GitLab solo espera a que el puerto responda.
+- No hay job `ci-ok`: se exige "Pipelines must succeed" en el proyecto. `run --pr` sigue siendo solo de GitHub.
+- No se replica: `ready` ni la vigilancia de servicios caídos a mitad de un stage. Con `docker: true`, lo publicado por Docker tampoco queda en `localhost` (falla en GitLab, no pasa en falso).
+- **Estado (26 dic 2026):** `pruebas/probar-gitlab.sh` compara el motor local con `gitlab-ci-local` en cuatro casos y coinciden. Falta probar en un GitLab real.
+
 ## 6. Despliegue
 
 Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activar, prueba de humo, registrar.
@@ -215,7 +226,9 @@ Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activ
 crates/
   core/               spec, validación, plan, puertos y casos de uso
   execution-docker/   motor
+  dialect-common/     scripts, YAML y selección de stages
   dialect-github/
+  dialect-gitlab/
   provider-aws/       identidad, ECR, ECS, Secrets Manager
   provider-ssh/       transferencia y compose
   provider-azure/     identidad, ACR, Container Apps, Key Vault
@@ -243,7 +256,7 @@ Cada una se cierra al cumplir su criterio, no por fecha.
 | 0.4 | AWS: ECR, ECS, Terraform existente, rollback | Despliegue y rollback en `dev` |
 | 0.5 | VPS por SSH y VPN | Despliegue y rollback en una VPS, sin salida a internet y con ella |
 | 0.6 | Azure Container Apps (**pendiente**: no hay suscripción de Azure para probarlo) | Despliegue y rollback **sin cambiar `core` ni el motor** |
-| 0.7 | GitLab y Bitbucket; generación de módulos Terraform | Mismas pruebas de paridad |
+| 0.7 | GitLab (hecho, sin probar en un GitLab real) y Bitbucket; generación de módulos Terraform | Mismas pruebas de paridad |
 | 1.0 | GUI con Tauri | Usa los mismos casos de uso que la CLI |
 
 ### Prueba de la 0.5
