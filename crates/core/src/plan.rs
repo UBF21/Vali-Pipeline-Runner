@@ -3,13 +3,16 @@
 mod actions;
 mod aws;
 mod deploy;
+mod ssh;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 pub use deploy::{Deployment, compile_deploy, compile_rollback};
 
-use crate::spec::{Access, Action, Artifact, EnvValue, Event, History, Mode, PipelineSpec, Stage, Step};
+use crate::spec::{
+    Access, Action, Artifact, EnvValue, Environment, Event, History, Mode, PipelineSpec, Registry, Stage, Step,
+};
 
 #[derive(Debug, Clone)]
 pub struct ExecutionPlan {
@@ -75,11 +78,11 @@ pub enum PlanError {
     UnknownEnvironment(String),
     #[error("'{0}' tiene deployEnabled en false")]
     DeployDisabled(String),
-    #[error("'{0}': por ahora solo se despliega en AWS; VPS llega en la etapa 0.5 y Azure en la 0.6")]
+    #[error("'{0}': por ahora se despliega en AWS y en una VPS; Azure llega en la etapa 0.6")]
     UnsupportedPlatform(String),
     #[error("ningún stage de `push` despliega")]
     NothingToDeploy,
-    #[error("'{0}': las variables de una migración las define la task definition, no `env`")]
+    #[error("'{0}': las variables de una migración las define la task definition o el compose del servidor, no `env`")]
     MigrationEnv(String),
     #[error("'{stage}': '{name}' es un secreto y el stage no tiene `access`; no le llegaría")]
     SecretWithoutAccess { stage: String, name: String },
@@ -179,7 +182,7 @@ fn plan_stage(spec: &PipelineSpec, stage: &Stage, to: Option<&Deployment>) -> Re
         mode: stage.mode,
         fail_fast: stage.fail_fast,
         image: stage.image.clone(),
-        tools: tools(spec, stage),
+        tools: tools(spec, stage, to.map(|d| &d.environment)),
         history: stage.history,
         services: services.collect::<Result<_, _>>()?,
         produces: stage.produces.clone(),
@@ -190,13 +193,14 @@ fn plan_stage(spec: &PipelineSpec, stage: &Stage, to: Option<&Deployment>) -> Re
     })
 }
 
-fn tools(spec: &PipelineSpec, stage: &Stage) -> BTreeMap<String, String> {
+fn tools(spec: &PipelineSpec, stage: &Stage, to: Option<&Environment>) -> BTreeMap<String, String> {
     if stage.image.is_some() {
         return BTreeMap::new();
     }
     let mut tools = spec.tools.clone();
     tools.extend(stage.tools.clone());
-    for (name, version) in stage.steps.iter().filter_map(|s| s.action).filter_map(actions::default_tool) {
+    let used = stage.steps.iter().filter_map(|s| s.action);
+    for (name, version) in used.filter_map(|a| actions::default_tool(a, to)) {
         tools.entry(name.into()).or_insert_with(|| version.into());
     }
     tools
@@ -215,7 +219,7 @@ fn plan_step(
 ) -> Result<PlannedStep, PlanError> {
     let script = match (&step.run, step.action) {
         (Some(run), None) => run.clone(),
-        (None, Some(action)) => actions::script(spec, step, action)
+        (None, Some(action)) => actions::script(spec, step, action, to.map(|d| &d.environment))
             .ok_or_else(|| invalid(stage, format!("{action:?} aún no corre en local")))?,
         _ => return Err(invalid(stage, "cada paso lleva `run` o `action`".into())),
     };
@@ -224,7 +228,8 @@ fn plan_step(
     if step.action == Some(Action::RunMigrations) && !step.env.is_empty() {
         return Err(PlanError::MigrationEnv(stage.name.clone()));
     }
-    let (env, secrets) = step_env(stage, &step.env, to)?;
+    let (env, mut secrets) = step_env(stage, &step.env, to)?;
+    secrets.extend(step.action.and_then(|action| registry_password(action, to)));
     Ok(PlannedStep {
         label: label.unwrap_or_else(first_line),
         env,
@@ -232,6 +237,14 @@ fn plan_step(
         working_directory: step.working_directory.clone(),
         script,
     })
+}
+
+/// Publicar y lo que se ejecuta en el servidor necesitan entrar al registro privado.
+fn registry_password(action: Action, to: Option<&Deployment>) -> Option<(String, String)> {
+    let uses = matches!(action, Action::PublishImage | Action::RunMigrations | Action::DeployApp);
+    let Registry::Private { password_secret, .. } = &to?.environment.registry else { return None };
+    let secret = password_secret.clone().filter(|_| uses)?;
+    Some(("VALI_REGISTRY_PASSWORD".into(), secret))
 }
 
 type StepEnv = (BTreeMap<String, String>, BTreeMap<String, String>);

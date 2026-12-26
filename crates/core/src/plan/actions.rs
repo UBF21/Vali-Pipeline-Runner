@@ -2,8 +2,8 @@
 //!
 //! Variable que da quien ejecuta: `VALI_SHORT_SHA`.
 
-use super::aws;
-use crate::spec::{Action, PipelineSpec, Step};
+use super::{aws, ssh};
+use crate::spec::{Action, Environment, PipelineSpec, Step, Target};
 
 pub(super) const AWS_CLI: (&str, &str) = ("aws-cli", "2.39.1");
 const TERRAFORM: (&str, &str) = ("terraform", "1.17.3");
@@ -18,17 +18,28 @@ else echo "No hay un lockfile ni una solución de .NET en $(pwd)" >&2; exit 1
 fi"#;
 
 /// Herramienta que la acción necesita si el spec no fija otra versión.
-pub(super) fn default_tool(action: Action) -> Option<(&'static str, &'static str)> {
+pub(super) fn default_tool(action: Action, to: Option<&Environment>) -> Option<(&'static str, &'static str)> {
+    let vps = to.is_some_and(is_vps);
     match action {
         Action::ScanImage => Some(("trivy", "0.77.0")),
         Action::TerraformValidate | Action::TerraformPlan | Action::TerraformApply => Some(TERRAFORM),
-        Action::PublishImage | Action::DeployApp | Action::RunMigrations => Some(AWS_CLI),
+        Action::PublishImage | Action::DeployApp | Action::RunMigrations if !vps => Some(AWS_CLI),
         _ => None,
     }
 }
 
 /// `None` si la acción todavía no se puede ejecutar.
-pub(super) fn script(spec: &PipelineSpec, step: &Step, action: Action) -> Option<String> {
+pub(super) fn script(spec: &PipelineSpec, step: &Step, action: Action, to: Option<&Environment>) -> Option<String> {
+    if let Some(server) = to.filter(|e| is_vps(e)) {
+        let name = step.params.image.as_deref().map(str::to_lowercase);
+        let command = step.params.command.as_deref();
+        match action {
+            Action::PublishImage => return Some(ssh::publish(server, &name?, &image_reference(step)?)),
+            Action::DeployApp => return Some(ssh::deploy(server, &name?)),
+            Action::RunMigrations => return Some(ssh::migrate(server, &name?, &quote(command?))),
+            _ => {}
+        }
+    }
     match action {
         Action::InstallDependencies => Some(INSTALL_DEPENDENCIES.to_owned()),
         Action::BuildImage => build_image(spec, step),
@@ -44,6 +55,10 @@ pub(super) fn script(spec: &PipelineSpec, step: &Step, action: Action) -> Option
         Action::TerraformPlan => terraform(spec, TERRAFORM_PLAN),
         Action::TerraformApply => terraform(spec, TERRAFORM_APPLY),
     }
+}
+
+fn is_vps(environment: &Environment) -> bool {
+    matches!(environment.target, Target::SshCompose { .. })
 }
 
 fn terraform(spec: &PipelineSpec, then: &str) -> Option<String> {

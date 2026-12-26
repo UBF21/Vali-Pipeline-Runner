@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use super::{ExecutionPlan, PlanError, PlannedStage, PlannedStep, actions, aws, plan_stage};
+use super::{ExecutionPlan, PlanError, PlannedStage, PlannedStep, actions, aws, plan_stage, ssh};
 use crate::spec::{Access, Environment, Event, History, Identity, Mode, PipelineSpec, Registry, Target};
 
 const ROLLBACK_STAGE: &str = "rollback";
@@ -53,10 +53,17 @@ fn checks_first(stages: &mut [PlannedStage]) {
 
 pub fn compile_rollback(spec: &PipelineSpec, environment: &str) -> Result<ExecutionPlan, PlanError> {
     let deployment = deployment(spec, environment)?;
-    let (tool, version) = actions::AWS_CLI;
+    let vps = matches!(deployment.environment.target, Target::SshCompose { .. });
+    let (script, tools) = match vps {
+        true => (ssh::rollback(), BTreeMap::new()),
+        false => {
+            let (tool, version) = actions::AWS_CLI;
+            (aws::rollback(), BTreeMap::from([(tool.into(), version.into())]))
+        }
+    };
     let step = PlannedStep {
         label: "Revisión anterior".into(),
-        script: aws::rollback(),
+        script,
         env: BTreeMap::new(),
         secrets: BTreeMap::new(),
         working_directory: None,
@@ -68,7 +75,7 @@ pub fn compile_rollback(spec: &PipelineSpec, environment: &str) -> Result<Execut
         mode: Mode::Block,
         fail_fast: true,
         image: None,
-        tools: BTreeMap::from([(tool.into(), version.into())]),
+        tools,
         history: History::Shallow,
         services: Vec::new(),
         produces: Vec::new(),
@@ -91,21 +98,30 @@ fn deployment(spec: &PipelineSpec, name: &str) -> Result<Deployment, PlanError> 
     if !environment.deploy_enabled {
         return Err(PlanError::DeployDisabled(name.to_owned()));
     }
-    let (Identity::Aws { account_id, region, .. }, Registry::Ecr { repository }, Target::AwsEcs { cluster, service }) =
-        (&environment.identity, &environment.registry, &environment.target)
-    else {
-        return Err(PlanError::UnsupportedPlatform(name.to_owned()));
+    let variables = match (&environment.identity, &environment.registry, &environment.target) {
+        (
+            Identity::Aws { account_id, region, .. },
+            Registry::Ecr { repository },
+            Target::AwsEcs { cluster, service },
+        ) => owned(&[
+            ("VALI_AWS_ACCOUNT", account_id),
+            ("VALI_AWS_REGION", region),
+            ("AWS_REGION", region),
+            ("AWS_DEFAULT_REGION", region),
+            ("VALI_ECR_REPOSITORY", repository),
+            ("VALI_ECS_CLUSTER", cluster),
+            ("VALI_ECS_SERVICE", service),
+        ]),
+        (Identity::Ssh { .. }, Registry::SshTransfer { .. } | Registry::Private { .. }, Target::SshCompose { .. }) => {
+            ssh::variables(environment)
+        }
+        _ => return Err(PlanError::UnsupportedPlatform(name.to_owned())),
     };
-    let variables = [
-        ("VALI_ENVIRONMENT", name),
-        ("VALI_AWS_ACCOUNT", account_id),
-        ("VALI_AWS_REGION", region),
-        ("AWS_REGION", region),
-        ("AWS_DEFAULT_REGION", region),
-        ("VALI_ECR_REPOSITORY", repository),
-        ("VALI_ECS_CLUSTER", cluster),
-        ("VALI_ECS_SERVICE", service),
-    ];
-    let variables = variables.into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+    let mut variables: BTreeMap<String, String> = variables;
+    variables.insert("VALI_ENVIRONMENT".into(), name.to_owned());
     Ok(Deployment { environment: environment.clone(), variables })
+}
+
+fn owned(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
 }

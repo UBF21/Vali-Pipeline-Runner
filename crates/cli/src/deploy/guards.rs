@@ -80,7 +80,8 @@ fn ask(name: &str) -> String {
 pub fn lock(environment: &Environment) -> Result<File, Exit> {
     let account = match &environment.identity {
         Identity::Aws { account_id, .. } => account_id.as_str(),
-        _ => "",
+        Identity::Ssh { host, .. } => host.as_str(),
+        Identity::Azure { subscription_id, .. } => subscription_id.as_str(),
     };
     let target = format!("{account}-{}", environment.name).replace(|c: char| !c.is_ascii_alphanumeric(), "-");
     let path = std::env::temp_dir().join(format!("vali-deploy-{target}.lock"));

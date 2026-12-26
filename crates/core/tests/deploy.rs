@@ -105,10 +105,11 @@ fn an_environment_that_cannot_deploy_is_refused() {
 }
 
 #[test]
-fn other_platforms_are_not_supported_yet() {
-    let vps: Value = serde_json::from_str(include_str!("../../../docs/ejemplos/vps-ssh.json")).unwrap();
-    let name = vps["environments"][0]["name"].as_str().unwrap().to_owned();
-    assert!(deploy(&vps, &name).unwrap_err().to_string().contains("0.5"));
+fn azure_is_not_supported_yet() {
+    let text = include_str!("../../../docs/ejemplos/azure-container-app.json");
+    let azure: Value = serde_json::from_str(text).unwrap();
+    let name = azure["environments"][0]["name"].as_str().unwrap().to_owned();
+    assert!(deploy(&azure, &name).unwrap_err().to_string().contains("0.6"));
 }
 
 #[test]

@@ -19,6 +19,7 @@ vali-dialect-github.workspace = true
 vali-execution-docker.workspace = true
 vali-history-sqlite.workspace = true
 vali-provider-aws.workspace = true
+vali-provider-ssh.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

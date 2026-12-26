@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use super::{Finding, Rule};
-use crate::spec::{Action, EnvValue, PipelineSpec, Stage, StateKind, Step};
+use crate::spec::{Action, EnvValue, PipelineSpec, Registry, Stage, StateKind, Step};
 
 pub(super) fn check(spec: &PipelineSpec, out: &mut Vec<Finding>) {
     let mut used_secrets = HashSet::new();
@@ -22,6 +22,15 @@ pub(super) fn check(spec: &PipelineSpec, out: &mut Vec<Finding>) {
             if let Some(action) = step.action {
                 image(spec, stage, step, action, out);
                 state(spec, stage, action, out);
+            }
+        }
+    }
+    for environment in &spec.environments {
+        if let Registry::Private { password_secret: Some(name), .. } = &environment.registry {
+            used_secrets.insert(name.as_str());
+            if !spec.secrets.iter().any(|s| &s.name == name) {
+                let message = format!("'{}' usa el secreto '{name}', sin declarar", environment.name);
+                out.push(Finding::error(Rule::V04, message));
             }
         }
     }

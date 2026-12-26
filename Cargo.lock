@@ -841,6 +841,7 @@ dependencies = [
  "vali-execution-docker",
  "vali-history-sqlite",
  "vali-provider-aws",
+ "vali-provider-ssh",
 ]
 
 [[package]]
@@ -848,6 +849,14 @@ name = "vali-provider-aws"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "vali-core",
+]
+
+[[package]]
+name = "vali-provider-ssh"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
  "vali-core",
 ]
 

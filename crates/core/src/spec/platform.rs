@@ -54,10 +54,23 @@ fn default_ssh_port() -> u16 {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Registry {
-    Ecr { repository: String },
-    Acr { name: String, repository: String },
-    SshTransfer { keep_versions: u32 },
-    Private { url: String, repository: String },
+    Ecr {
+        repository: String,
+    },
+    Acr {
+        name: String,
+        repository: String,
+    },
+    SshTransfer {
+        keep_versions: u32,
+    },
+    Private {
+        url: String,
+        repository: String,
+        username: Option<String>,
+        /// Nombre del secreto declarado con la contraseña del registro.
+        password_secret: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize)]

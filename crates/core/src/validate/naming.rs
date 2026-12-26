@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use super::{Finding, Rule};
-use crate::spec::{PipelineSpec, Stage};
+use crate::spec::{Environment, Identity, PipelineSpec, Registry, Stage, Target};
 
 pub(super) fn check(spec: &PipelineSpec, out: &mut Vec<Finding>) {
     let groups: [(&str, Vec<&str>); 4] = [
@@ -28,6 +28,7 @@ pub(super) fn check(spec: &PipelineSpec, out: &mut Vec<Finding>) {
         path("infra.dir", &infra.dir, out);
     }
     spec.stages.iter().for_each(|s| check_stage(s, out));
+    spec.environments.iter().for_each(|e| server(e, out));
 }
 
 fn check_stage(stage: &Stage, out: &mut Vec<Finding>) {
@@ -44,6 +45,41 @@ fn check_stage(stage: &Stage, out: &mut Vec<Finding>) {
             path("workingDirectory", dir, out);
         }
         step.env.keys().for_each(|n| simple("variable", n, out));
+    }
+}
+
+/// Los datos del servidor acaban en argumentos de `ssh`, de Docker y en rutas de la máquina remota.
+fn server(environment: &Environment, out: &mut Vec<Finding>) {
+    let mut reject = |message: &str| {
+        out.push(Finding::error(Rule::V19, format!("'{}': {message}", environment.name)));
+    };
+    if let Identity::Ssh { host, user, host_key_fingerprint, key_path_variable, .. } = &environment.identity {
+        let plain = |text: &str| {
+            let valid = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':');
+            !text.is_empty() && !text.starts_with('-') && text.chars().all(valid)
+        };
+        if !plain(host) || !plain(user) || !plain(key_path_variable) {
+            reject("host, user y keyPathVariable no admiten espacios ni símbolos");
+        }
+        if !host_key_fingerprint.starts_with("SHA256:") {
+            reject("hostKeyFingerprint es la huella SHA256: del servidor");
+        }
+    }
+    if let Target::SshCompose { remote_path, compose_file, service } = &environment.target {
+        if !remote_path.starts_with('/') || remote_path.split('/').any(|part| part == "..") {
+            reject("remotePath es una ruta absoluta del servidor");
+        }
+        let escapes = compose_file.split('/').any(|part| part == "..");
+        if compose_file.is_empty() || compose_file.starts_with(['/', '-']) || escapes {
+            reject("composeFile es una ruta relativa dentro del repo");
+        }
+        if service.is_empty() || service.starts_with('-') || service.contains(char::is_whitespace) {
+            reject("service no es un nombre de servicio de compose");
+        }
+    }
+    // Con una sola no quedaría a cuál volver
+    if matches!(environment.registry, Registry::SshTransfer { keep_versions } if keep_versions < 2) {
+        reject("keepVersions es 2 como mínimo, para poder volver atrás");
     }
 }
 

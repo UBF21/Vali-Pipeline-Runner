@@ -5,8 +5,9 @@ mod secrets;
 
 use vali_core::plan::{ExecutionPlan, compile_deploy, compile_rollback};
 use vali_core::ports::{CloudAccount, ProviderError, Sensitive};
-use vali_core::spec::PipelineSpec;
+use vali_core::spec::{Environment, PipelineSpec};
 use vali_provider_aws::AwsCli;
+use vali_provider_ssh::SshKey;
 
 use crate::run::{Execution, execute, exit_of, git};
 use crate::{DeployArgs, Exit, Location, load_spec};
@@ -37,12 +38,18 @@ pub fn run(location: &Location, args: &DeployArgs, kind: Kind) -> Result<Exit, E
     guards::confirm(&environment, args.confirm.as_deref())?;
     let _lock = guards::lock(&environment)?;
 
-    let account = AwsCli::new(&environment).ok_or(Exit::InvalidSpec)?;
-    let sensitive = sensitive(location, &spec, &plan, &account, &environment.name)?;
+    let account = account(&environment).ok_or(Exit::InvalidSpec)?;
+    let sensitive = sensitive(location, &spec, &plan, account.as_ref(), &environment.name)?;
     let action = if kind == Kind::Deploy { "deploy" } else { "rollback" };
     let label = format!("{action} {}", environment.name);
     let execution = Execution { jobs: args.jobs, verbose: args.verbose, commit, dirty: false, sensitive, label };
     execute(location, &plan, execution).map(|report| exit_of(&report))
+}
+
+/// Con qué se entra al ambiente, según su plataforma.
+fn account(environment: &Environment) -> Option<Box<dyn CloudAccount>> {
+    let aws = AwsCli::new(environment).map(|a| Box::new(a) as Box<dyn CloudAccount>);
+    aws.or_else(|| SshKey::new(environment).map(|s| Box::new(s) as Box<dyn CloudAccount>))
 }
 
 fn sensitive(

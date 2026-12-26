@@ -165,7 +165,7 @@ Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activ
 | `ssh-compose` | `docker compose up -d` con `IMAGE_TAG` | Tag anterior, retenido en la VPS |
 | `azure-container-app` | Nueva revisión | Revisión anterior |
 
-**VPS sin internet:** la imagen se envía con `docker save \| gzip \| ssh … docker load`. El compose debe usar `image: app:${IMAGE_TAG}` y el validador lo comprueba. Se retienen 3 versiones. Se verifica siempre la huella del host. Si requiere VPN, el stage es `runner: local` y no se genera para la nube.
+**VPS sin internet:** la imagen se guarda con `docker save`, se comprime y entra por SSH a `docker load`. El compose debe usar `image: <imagen>:${IMAGE_TAG}` y se comprueba en el servidor antes de activar. Se retienen `keepVersions` versiones (2 como mínimo), cada una con su compose, en `<remotePath>/.vali/`. Se verifica siempre la huella ed25519 del host. Si la versión nueva no arranca, se vuelve sola a la anterior, y `rollback` se niega hasta el siguiente despliegue bueno. Si requiere VPN, el stage es `runner: local` y no se genera para la nube.
 
 ## 7. Terraform
 
@@ -247,6 +247,8 @@ Cada una se cierra al cumplir su criterio, no por fecha.
 | 1.0 | GUI con Tauri | Usa los mismos casos de uso que la CLI |
 
 ### Prueba de la 0.5
+
+**Estado (26 dic 2026):** el caso sin internet pasa contra un servidor local en un contenedor (`pruebas/probar-vps.sh`). Faltan la instancia Linux real y el caso con registro privado.
 
 Se levanta una instancia Linux con Docker y Compose, desechable, y se prueban los dos casos. El primero es el que hoy hace falta resolver.
 
