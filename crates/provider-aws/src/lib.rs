@@ -1,5 +1,7 @@
 //! La identidad y los secretos de AWS a través de la CLI de la máquina, que ya tiene las sesiones del usuario.
 
+pub mod scaffold;
+
 use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
 

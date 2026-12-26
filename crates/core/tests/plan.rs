@@ -125,3 +125,19 @@ fn starting_at_a_stage_keeps_what_follows_and_who_produces_what_it_consumes() {
     assert!(planned.stages.iter().all(|s| s.depends_on.iter().all(known)));
     assert!(matches!(planned.start_at("nada"), Err(PlanError::UnknownStage(_))));
 }
+
+#[test]
+fn terraform_validate_skips_the_environments_without_terraform() {
+    let mut value: serde_json::Value =
+        serde_json::from_str(include_str!("../../../docs/ejemplos/aws-ecs.json")).unwrap();
+    let vps: serde_json::Value = serde_json::from_str(include_str!("../../../docs/ejemplos/vps-ssh.json")).unwrap();
+    let mut server = vps["environments"][0].clone();
+    server["name"] = serde_json::json!("oficina");
+    server["branch"] = serde_json::json!("oficina");
+    value["environments"].as_array_mut().unwrap().push(server);
+    let spec = vali_core::spec::PipelineSpec::from_json(&value.to_string()).unwrap();
+    let plan = vali_core::plan::compile(&spec, vali_core::spec::Event::PullRequest).unwrap();
+    let terraform = plan.stages.iter().find(|s| s.name == "terraform").unwrap();
+    let script = &terraform.steps[0].script;
+    assert!(script.contains("envs/dev") && !script.contains("oficina"), "{script}");
+}

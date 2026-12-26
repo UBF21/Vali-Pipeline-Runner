@@ -3,7 +3,7 @@
 //! Variable que da quien ejecuta: `VALI_SHORT_SHA`.
 
 use super::{aws, ssh};
-use crate::spec::{Action, Environment, PipelineSpec, Step, Target};
+use crate::spec::{Action, Environment, Identity, PipelineSpec, Step, Target};
 
 pub(super) const AWS_CLI: (&str, &str) = ("aws-cli", "2.39.1");
 const TERRAFORM: (&str, &str) = ("terraform", "1.17.3");
@@ -111,7 +111,9 @@ terraform apply -input=false "$plan""#;
 fn terraform_validate(spec: &PipelineSpec) -> Option<String> {
     let infra = spec.infra.as_ref()?;
     let mut lines = vec![format!("terraform fmt -check -recursive {}", quote(&infra.root))];
-    for environment in &spec.environments {
+    // Una VPS no tiene Terraform propio (PLANO.md, sección 3)
+    let cloud = spec.environments.iter().filter(|e| !matches!(e.identity, Identity::Ssh { .. }));
+    for environment in cloud {
         let dir = quote(&infra.dir.replace("{environment}", &environment.name));
         lines.push(format!("echo \"-- {}\"", environment.name));
         lines

@@ -185,6 +185,10 @@ Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activ
 - Se aplica el mismo archivo de plan revisado, y cualquier destrucción o reemplazo se bloquea.
 - La identidad de `plan` y la de `deploy` son distintas.
 
+**Repo sin Terraform:** `vali-pipeline infra` escribe, a partir de los ambientes `aws-ecs` del spec, un módulo (ECR, ECS Fargate, balanceador, en la VPC por defecto), una carpeta por ambiente y el bucket del state de cada cuenta (`vali-bootstrap`, se aplica una vez a mano). El puerto sale del `EXPOSE` del Dockerfile o de `--port`. Nunca escribe donde ya hay `.tf`. Sin `--allow-cidr` nadie entra al balanceador. Es HTTP: HTTPS necesita un dominio. Cada excepción al escaneo de Trivy va comentada en el archivo.
+
+**Estado (26 dic 2026):** `pruebas/probar-infra.sh` valida lo generado con el propio pipeline, lo escanea y lo planifica contra AWS. Antes del primer despliegue se aplican a mano `vali-bootstrap` y cada ambiente (ECR tiene que existir para publicar). Falta aplicarlo y desplegar sobre él.
+
 ## 8. Secretos
 
 | Origen | En local | En la nube |
@@ -239,7 +243,7 @@ crates/
 `core` no depende de ningún otro crate. Puertos: `PipelineDialect`, `ExecutionEngine`, `CloudIdentity`, `ImageRegistry`, `Deployer`, `SecretsProvider`, `RepoProvider`, `RunStore`.
 Añadir una plataforma es añadir un crate; si obliga a tocar el motor, el diseño falló.
 
-**Comandos:** `init`, `templates`, `validate`, `generate`, `run`, `deploy`, `rollback`, `history`, `logs`, `doctor`, `clean`.
+**Comandos:** `init`, `templates`, `validate`, `generate`, `infra`, `run`, `deploy`, `rollback`, `history`, `logs`, `doctor`, `clean`.
 **Códigos de salida:** 0 correcto, 1 falló el pipeline, 2 spec o uso inválido, 3 entorno no listo, 4 bloqueado por una guarda, 130 cancelado.
 **Historial:** guarda la salida tal cual; un test o un análisis que imprima un token lo deja en ese archivo local.
 **Historial:** `.vali-pipeline/history.db`, fuera de git, con corridas, stages y despliegues (commit, imagen actual y anterior).

@@ -5,6 +5,7 @@ mod detect;
 mod doctor;
 mod generate;
 mod history;
+mod infra;
 mod init;
 mod pr;
 mod protection;
@@ -99,6 +100,18 @@ enum Command {
         /// Solo comprueba que estén al día
         #[arg(long)]
         check: bool,
+    },
+    /// Escribe el Terraform inicial de los ambientes de AWS, si el repo no tiene
+    Infra {
+        /// Puerto de la aplicación; por defecto, el EXPOSE del Dockerfile
+        #[arg(long)]
+        port: Option<u16>,
+        /// Ruta que responde 200 cuando la aplicación está bien
+        #[arg(long, default_value = "/")]
+        health_path: String,
+        /// Dirección que podrá abrir el balanceador, como 203.0.113.7/32
+        #[arg(long)]
+        allow_cidr: Option<String>,
     },
     /// Comprueba que la máquina y el repo estén listos
     Doctor,
@@ -212,6 +225,10 @@ fn main() -> ExitCode {
         Command::Rollback(args) => deploy::run(&cli.location, args, deploy::Kind::Rollback),
         Command::Generate { check, provider } => load_spec(&cli.location.spec_path())
             .and_then(|spec| generate::run(&cli.location.repo, &spec, *check, *provider)),
+        Command::Infra { port, health_path, allow_cidr } => load_spec(&cli.location.spec_path()).and_then(|spec| {
+            let request = infra::Request { port: *port, health_path, allow_cidr: allow_cidr.as_deref() };
+            infra::run(&cli.location.repo, &spec, &request)
+        }),
         Command::Doctor => Ok(doctor::run(&cli.location.repo, &cli.location.spec_path())),
         Command::History { failed, limit } => history::list(&cli.location.repo, *failed, *limit),
         Command::Logs { run, stage } => history::logs(&cli.location.repo, *run, stage.as_deref()),

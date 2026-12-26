@@ -158,3 +158,24 @@ fn init_does_not_invent_tests() {
     assert!(!spec.contains("npm test"), "{spec}");
     assert!(String::from_utf8_lossy(&output.stdout).contains("Tests:"));
 }
+
+#[test]
+fn infra_writes_terraform_once_and_takes_the_port_from_the_dockerfile() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().to_str().unwrap().to_owned();
+    let spec = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ejemplos/aws-ecs.json");
+    let infra = || vali(&["infra", "--repo", &repo, "--spec", spec]).status.code();
+    assert_eq!(infra(), Some(2), "sin EXPOSE no se inventa el puerto");
+
+    std::fs::write(
+        dir.path().join("Dockerfile"),
+        "FROM alpine
+EXPOSE 8081/tcp
+",
+    )
+    .unwrap();
+    assert_eq!(infra(), Some(0));
+    let dev = std::fs::read_to_string(dir.path().join("infra/terraform/envs/dev/main.tf")).unwrap();
+    assert!(dev.contains("port          = 8081"), "{dev}");
+    assert_eq!(infra(), Some(4), "no pisa Terraform existente");
+}
