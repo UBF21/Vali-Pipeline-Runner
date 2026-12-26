@@ -1,7 +1,8 @@
 //! Acciones sobre una VPS con Docker Compose, como scripts `sh` que hablan por SSH.
 //!
 //! En el servidor, `<remotePath>/.vali/` guarda la versión que corre (`current`), la que no llegó a
-//! arrancar (`failed`) y por cada una su compose, su imagen y a cuál volver.
+//! arrancar (`failed`), un cambio sin terminar (`pending`) y por versión su compose, su imagen y a cuál
+//! volver. La etiqueta lleva el ambiente: podar uno no borra imágenes que otro necesita.
 
 use std::collections::BTreeMap;
 
@@ -41,27 +42,43 @@ remote() {
   } | server sh -eu -s
 }"#;
 
-/// Cómo se llama a compose en el servidor para una versión concreta.
+/// Cómo se llama a compose en el servidor, con un solo despliegue a la vez y el estado escrito entero.
 const COMPOSE: &str = r#"state="$VALI_REMOTE_PATH/.vali"
+mkdir -p "$state/releases"
+exec 9>"$state/lock"
+flock -n 9 || { echo "hay otro despliegue en curso en este servidor" >&2; exit 1; }
+# Si se corta la conexión, el script termina de decidir qué queda corriendo
+trap '' PIPE HUP
+put() { printf '%s' "$2" >"$1.tmp" && mv "$1.tmp" "$1"; }
 compose() {
   version=$1
   shift
   IMAGE_TAG="$version" docker compose --project-directory "$VALI_REMOTE_PATH" -f "$state/releases/$version.yml" "$@"
+}
+up() {
+  wanted=$1
+  shift
+  compose "$wanted" up -d --no-build --wait --wait-timeout 120 "$@" "$VALI_SERVICE"
 }"#;
 
 /// Guarda el compose de este commit y comprueba que use su imagen.
-const PREPARE: &str = r#"mkdir -p "$state/releases"
-release="$state/releases/$VALI_TAG"
+const PREPARE: &str = r#"release="$state/releases/$VALI_TAG"
 printf '%s\n' "$compose_yaml" >"$release.yml"
 compose "$VALI_TAG" config --images "$VALI_SERVICE" | grep -qxF "$image" || {
   echo "en el compose, '$VALI_SERVICE' debe usar image: ${image%:*}:\${IMAGE_TAG}" >&2
   exit 1
 }"#;
 
+/// La sesión del registro va en una copia de la configuración, con los plugins y contextos a mano.
 const LOGIN: &str = r#"if [ -n "$VALI_REGISTRY_USER" ]; then
-  DOCKER_CONFIG=$(mktemp -d)
-  export DOCKER_CONFIG
-  trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+  config=$(mktemp -d)
+  trap 'rm -rf "$config"' EXIT
+  own="${DOCKER_CONFIG:-$HOME/.docker}"
+  [ ! -f "$own/config.json" ] || cp "$own/config.json" "$config/"
+  for part in cli-plugins contexts; do
+    [ ! -e "$own/$part" ] || ln -s "$own/$part" "$config/$part"
+  done
+  export DOCKER_CONFIG="$config"
   printf '%s' "$VALI_REGISTRY_PASSWORD" |
     docker login "$VALI_REGISTRY_URL" --username "$VALI_REGISTRY_USER" --password-stdin >/dev/null
 fi"#;
@@ -73,27 +90,32 @@ const PRESENT: &str = r#"docker image inspect "$image" >/dev/null 2>&1 || {
   exit 1
 }"#;
 
-const MIGRATE: &str = r#"printf '%s' "$image" >"$release.image"
+const MIGRATE: &str = r#"put "$release.image" "$image"
 code=0
 compose "$VALI_TAG" run --rm -T "$VALI_SERVICE" sh -c "$command" || code=$?
 [ "$code" = 0 ] || { echo "la migración terminó con $code" >&2; exit 1; }"#;
 
-/// Si la versión nueva no arranca se vuelve sola a la que funcionaba.
-const ACTIVATE: &str = r#"printf '%s' "$image" >"$release.image"
+/// `pending` queda mientras no se sepa qué corre. Si la nueva no arranca, se vuelve a la que funcionaba.
+const ACTIVATE: &str = r#"put "$release.image" "$image"
 current=$(cat "$state/current" 2>/dev/null || true)
-if compose "$VALI_TAG" up -d --no-build --wait --wait-timeout 120 $policy "$VALI_SERVICE"; then
-  [ "$current" = "$VALI_TAG" ] || printf '%s' "$current" >"$release.previous"
-  printf '%s' "$VALI_TAG" >"$state/current"
-  rm -f "$state/failed"
+put "$state/pending" "$VALI_TAG"
+if up "$VALI_TAG" $policy; then
+  [ "$current" = "$VALI_TAG" ] || put "$release.previous" "$current"
+  put "$state/current" "$VALI_TAG"
+  rm -f "$state/pending" "$state/failed"
   echo "antes: ${current:-nada}"
   echo "ahora: $VALI_TAG"
 else
-  compose "$VALI_TAG" logs --tail 30 "$VALI_SERVICE" >&2 || true
-  printf '%s' "$VALI_TAG" >"$state/failed"
-  if [ -n "$current" ] && [ "$current" != "$VALI_TAG" ]; then
-    compose "$current" up -d --no-build --wait $policy "$VALI_SERVICE" && echo "se volvió a $current" >&2
+  echo "$VALI_TAG no llegó a arrancar; mira 'docker compose logs' en el servidor" >&2
+  if [ -z "$current" ] || [ "$current" = "$VALI_TAG" ]; then
+    rm -f "$state/pending"
+  elif up "$current" $policy; then
+    put "$state/failed" "$VALI_TAG"
+    rm -f "$state/pending"
+    echo "se volvió a $current" >&2
+  else
+    echo "tampoco se pudo volver a $current: el servicio puede estar caído; rollback lo reintenta" >&2
   fi
-  echo "$VALI_TAG no llegó a arrancar" >&2
   exit 1
 fi"#;
 
@@ -116,6 +138,12 @@ for file in "$state"/releases/*.yml; do
 done"#;
 
 const ROLLBACK: &str = r#"current=$(cat "$state/current" 2>/dev/null) || { echo "no hay nada desplegado" >&2; exit 1; }
+if [ -f "$state/pending" ]; then
+  echo "el cambio a $(cat "$state/pending") quedó a medias; se reactiva $current"
+  up "$current" --pull never || { echo "$current no arrancó: el servicio puede estar caído" >&2; exit 1; }
+  rm -f "$state/pending"
+  exit 0
+fi
 if [ -f "$state/failed" ]; then
   echo "el último despliegue ($(cat "$state/failed")) no se completó y el servidor ya está en la versión de antes" >&2
   exit 1
@@ -125,12 +153,18 @@ if [ -z "$previous" ] || [ ! -f "$state/releases/$previous.yml" ]; then
   echo "$current no tiene una versión anterior conocida" >&2
   exit 1
 fi
-if ! compose "$previous" up -d --no-build --wait --wait-timeout 120 "$VALI_SERVICE"; then
-  compose "$current" up -d --no-build --wait "$VALI_SERVICE" || true
-  echo "$previous no llegó a arrancar; se volvió a $current" >&2
+put "$state/pending" "$previous"
+if ! up "$previous" --pull never; then
+  if up "$current" --pull never; then
+    rm -f "$state/pending"
+    echo "$previous no llegó a arrancar; se volvió a $current" >&2
+  else
+    echo "$previous no llegó a arrancar y tampoco $current: el servicio puede estar caído" >&2
+  fi
   exit 1
 fi
-printf '%s' "$previous" >"$state/current"
+put "$state/current" "$previous"
+rm -f "$state/pending"
 echo "antes: $current"
 echo "ahora: $previous""#;
 
@@ -176,7 +210,7 @@ fn reference(environment: &Environment, name: &str) -> String {
         true => "$VALI_REGISTRY_URL/$VALI_REGISTRY_REPOSITORY",
         false => name,
     };
-    format!("VALI_TAG=\"sha-$VALI_SHORT_SHA\"\nimage=\"{repository}:$VALI_TAG\"")
+    format!("VALI_TAG=\"$VALI_ENVIRONMENT-sha-$VALI_SHORT_SHA\"\nimage=\"{repository}:$VALI_TAG\"")
 }
 
 pub(super) fn publish(environment: &Environment, name: &str, local_image: &str) -> String {

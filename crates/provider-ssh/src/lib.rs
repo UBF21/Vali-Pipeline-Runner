@@ -37,7 +37,7 @@ impl CloudAccount for SshKey {
         if !key.contains("PRIVATE KEY") {
             return Err(unavailable(format!("{path} no es una llave privada")));
         }
-        if key.contains("ENCRYPTED") {
+        if encrypted(&key) {
             return Err(unavailable(format!("{path} tiene contraseña; usa una llave de despliegue sin ella")));
         }
         Ok(Env::from([("VALI_SSH_KEY".to_owned(), key.replace('\r', ""))]))
@@ -47,6 +47,13 @@ impl CloudAccount for SshKey {
         let message = format!("el secreto '{id}' es de una nube; en una VPS usa `\"kind\": \"native\"`");
         Err(ProviderError::Unavailable(message))
     }
+}
+
+/// En el formato de OpenSSH el cifrado va dentro del cuerpo: sin contraseña empieza por `none`.
+fn encrypted(key: &str) -> bool {
+    const PLAIN: &str = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU";
+    let openssh = key.split_once("BEGIN OPENSSH PRIVATE KEY-----");
+    openssh.map_or_else(|| key.contains("ENCRYPTED"), |(_, body)| !body.trim_start().starts_with(PLAIN))
 }
 
 #[cfg(test)]
@@ -80,5 +87,8 @@ mod tests {
         assert!(key(None).is_err());
         assert!(key(Some("ssh-ed25519 AAAA publica")).is_err());
         assert!(key(Some("-----BEGIN ENCRYPTED PRIVATE KEY-----\n")).is_err());
+        let openssh = |body: &str| key(Some(&format!("-----BEGIN OPENSSH PRIVATE KEY-----\n{body}\n")));
+        assert!(openssh("b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHI").is_err(), "con contraseña");
+        assert!(openssh("b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ").is_ok());
     }
 }

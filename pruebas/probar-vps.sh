@@ -1,60 +1,91 @@
 #!/usr/bin/env bash
-# Aceptación de la etapa 0.5 en un servidor SIN salida a internet: la imagen viaja por SSH,
-# se despliega, se vuelve atrás y una versión que no arranca no deja el servicio caído.
-# El servidor es un contenedor local con SSH y Docker; no toca ninguna nube.
-# Uso: CI_WORKDIR=C:/ruta bash pruebas/probar-vps.sh
+# Aceptación de la etapa 0.5: un servidor SIN salida a internet (la imagen viaja por SSH), con
+# despliegue, rollback y una versión que no arranca sin dejar el servicio caído.
+# Sin más, el servidor es un contenedor local y no toca ninguna nube. Con VPS=aws usa la instancia
+# de `pruebas/vps/aws` (ya creada con Terraform) y prueba antes el caso con registro privado (ECR).
+# Uso: CI_WORKDIR=C:/ruta [VPS=aws AWS_PROFILE_DEMO=<perfil>] bash pruebas/probar-vps.sh
 set -euo pipefail
 
 work="${CI_WORKDIR:?indica en CI_WORKDIR dónde crear los clones}/vali-demo-vps"
 root="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))"
-server=vali-demo-vps
-ssh_port=12222
-web_port=18080
+mode="${VPS:-local}"
 export MSYS_NO_PATHCONV=1 # las rutas del servidor empiezan por `/`
 
 fail() {
   echo "FALLA: $1" >&2
   exit 1
 }
-on_server() { docker exec "$server" sh -c "$1"; }
+wait_for() {
+  tries=0
+  until on_server "$2" >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || fail "no respondió $1"
+    sleep 5
+  done
+}
+
+# Las dos formas de tener servidor dejan puestos host, ssh_port, web_port, user, base y fingerprint
+local_server() {
+  local server=vali-demo-vps
+  host=host.docker.internal ssh_port=12222 web_port=18080 user=root base=/opt
+  on_server() { docker exec vali-demo-vps sh -c "$1"; }
+  docker build -q -t "$server" "$root/pruebas/vps" >/dev/null
+  docker rm -f "$server" >/dev/null 2>&1 || true
+  trap 'docker rm -f -v vali-demo-vps >/dev/null 2>&1 || true' EXIT
+  docker run -d --privileged --name "$server" -e DOCKER_TLS_CERTDIR= \
+    -p "$ssh_port:22" -p "$web_port:8080" "$server" >/dev/null
+  ssh-keygen -q -t ed25519 -N '' -f "$work/llave"
+  docker exec -i "$server" sh -c 'mkdir -p /root/.ssh && cat >/root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys' <"$work/llave.pub"
+  wait_for "el Docker del servidor" "docker info"
+  on_server /usr/sbin/sshd
+  fingerprint=$(on_server "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub" | cut -d ' ' -f 2)
+}
+output() { AWS_PROFILE="$profile" terraform -chdir="$root/pruebas/vps/aws" output -raw "$1"; }
+aws_server() {
+  profile="${AWS_PROFILE_DEMO:?indica el perfil de AWS de pruebas en AWS_PROFILE_DEMO}"
+  host=$(output host) ssh_port=22 web_port=8080 user=ubuntu base=/home/ubuntu
+  fingerprint=$(output fingerprint)
+  output private_key >"$work/llave"
+  chmod 600 "$work/llave"
+  echo "$host $(output host_public_key)" >"$work/known_hosts"
+  on_server() {
+    ssh -i "$work/llave" -o UserKnownHostsFile="$work/known_hosts" -o StrictHostKeyChecking=yes \
+      -o BatchMode=yes -o ConnectTimeout=10 ubuntu@"$host" "$1" </dev/null
+  }
+  wait_for "la instalación de Docker en la instancia" "test -f /var/tmp/vali-listo && docker info"
+}
 
 cargo build -q --manifest-path "$root/Cargo.toml"
 pipeline() { "$root/target/debug/vali-pipeline" --repo "$work/repo" "$@"; }
 
 [ ! -e "$work" ] || fail "ya existe $work: bórralo antes de repetir la prueba"
 mkdir -p "$work"
-ssh-keygen -q -t ed25519 -N '' -f "$work/llave"
+echo "== servidor ($mode)"
+if [ "$mode" = aws ]; then aws_server; else local_server; fi
 
-echo "== servidor"
-docker build -q -t vali-demo-vps "$root/pruebas/vps" >/dev/null
-docker rm -f "$server" >/dev/null 2>&1 || true
-trap 'docker rm -f -v "$server" >/dev/null 2>&1 || true' EXIT
-docker run -d --privileged --name "$server" -e DOCKER_TLS_CERTDIR= \
-  -p "$ssh_port:22" -p "$web_port:8080" vali-demo-vps >/dev/null
-tries=0
-until docker exec "$server" docker info >/dev/null 2>&1; do
-  tries=$((tries + 1))
-  [ "$tries" -lt 60 ] || fail "el Docker del servidor no arrancó"
-  sleep 1
-done
-docker exec -i "$server" sh -c 'mkdir -p /root/.ssh && cat >/root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys' <"$work/llave.pub"
-on_server /usr/sbin/sshd
-fingerprint=$(on_server "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub" | cut -d ' ' -f 2)
 # Sin salida: ni el servidor ni sus contenedores abren conexiones hacia fuera
-on_server "iptables -I OUTPUT -o eth0 -m conntrack --ctstate NEW -j DROP
-  iptables -I DOCKER-USER -o eth0 -m conntrack --ctstate NEW -j DROP"
-! on_server "timeout 20 docker pull -q hello-world" >/dev/null 2>&1 || fail "el servidor todavía descarga de internet"
+cut_internet() {
+  local sudo=""
+  [ "$user" = root ] || sudo=sudo
+  out=$(on_server "ip route show default" | awk '{print $5; exit}')
+  on_server "$sudo iptables -I OUTPUT -o $out -m conntrack --ctstate NEW -j DROP
+    $sudo iptables -I DOCKER-USER -o $out -m conntrack --ctstate NEW -j DROP"
+  ! on_server "timeout 20 docker pull -q hello-world" >/dev/null 2>&1 || fail "el servidor todavía descarga de internet"
+}
 
 git init -q --bare "$work/origin.git"
 cp -r "$root/pruebas/demo-api" "$work/repo"
 mkdir -p "$work/repo/.vali-pipeline"
 printf '.vali-pipeline/history.db\n.vali-pipeline/secrets.*\nnode_modules/\n' >"$work/repo/.gitignore"
 printf 'SMOKE_TOKEN=valor-que-no-debe-verse\n' >"$work/repo/.vali-pipeline/secrets.dev.local.env"
+spec="$work/repo/.vali-pipeline/spec.json"
 
-cat >"$work/repo/docker-compose.yml" <<'EOF'
+# configure <imagen> <registry> <carpeta remota> [secretos de más]
+configure() {
+  cat >"$work/repo/docker-compose.yml" <<EOF
 services:
   api:
-    image: api:${IMAGE_TAG}
+    image: $1:\${IMAGE_TAG}
     ports: ["8080:3000"]
     restart: unless-stopped
     healthcheck:
@@ -62,22 +93,21 @@ services:
       interval: 3s
       retries: 5
 EOF
-
-cat >"$work/repo/.vali-pipeline/spec.json" <<EOF
+  cat >"$spec" <<EOF
 {
   "schemaVersion": 1,
   "name": "vali-demo-api",
   "tools": { "node": "24" },
   "triggers": [{ "event": "push", "branches": ["main"] }],
   "images": [{ "name": "api", "platform": "linux/amd64" }],
-  "secrets": [{ "name": "SMOKE_TOKEN", "source": { "kind": "native" } }],
+  "secrets": [${4:-}{ "name": "SMOKE_TOKEN", "source": { "kind": "native" } }],
   "environments": [{
     "name": "dev", "branch": "main", "deployEnabled": true,
-    "variables": { "SMOKE_URL": "http://host.docker.internal:$web_port/health" },
-    "identity": { "kind": "ssh", "host": "host.docker.internal", "port": $ssh_port, "user": "root",
+    "variables": { "SMOKE_URL": "http://$host:$web_port/health" },
+    "identity": { "kind": "ssh", "host": "$host", "port": $ssh_port, "user": "$user",
                   "keyPathVariable": "VALI_DEMO_KEY", "hostKeyFingerprint": "$fingerprint" },
-    "registry": { "kind": "ssh-transfer", "keepVersions": 2 },
-    "target": { "kind": "ssh-compose", "remotePath": "/opt/vali-demo", "composeFile": "docker-compose.yml",
+    "registry": $2,
+    "target": { "kind": "ssh-compose", "remotePath": "$3", "composeFile": "docker-compose.yml",
                 "service": "api" }
   }],
   "stages": [
@@ -96,6 +126,7 @@ cat >"$work/repo/.vali-pipeline/spec.json" <<EOF
   ]
 }
 EOF
+}
 
 export VALI_DEMO_KEY="$work/llave"
 git -C "$work/repo" init -q -b main
@@ -106,12 +137,41 @@ commit() {
   git -C "$work/repo" commit -qm "$1"
   git -C "$work/repo" push -q origin main
 }
-tag() { echo "sha-$(git -C "$work/repo" rev-parse HEAD | cut -c 1-7)"; }
+tag() { echo "dev-sha-$(git -C "$work/repo" rev-parse HEAD | cut -c 1-7)"; }
 running() { on_server "docker ps --format '{{.Image}}'"; }
 deploy() { pipeline deploy --environment=dev --force-local --verbose 2>&1 | tee "$work/deploy.log"; }
 rollback() { pipeline rollback --environment=dev --force-local --verbose 2>&1 | tee "$work/rollback.log"; }
 new_version() { echo "// $1" >>"$work/repo/src/server.js"; }
-spec="$work/repo/.vali-pipeline/spec.json"
+
+with_registry() {
+  echo "== 0. con salida a internet: registro privado"
+  local registry repository password image one
+  registry=$(output registry)
+  repository=$(output repository)
+  image="$registry/$repository"
+  password=$(aws ecr get-login-password --profile "$profile" --region "${AWS_REGION_DEMO:-us-east-1}")
+  printf 'ECR_PASSWORD=%s\n' "$password" >>"$work/repo/.vali-pipeline/secrets.dev.local.env"
+  configure "$image" \
+    "{ \"kind\": \"private\", \"url\": \"$registry\", \"repository\": \"$repository\", \"username\": \"AWS\", \"passwordSecret\": \"ECR_PASSWORD\" }" \
+    "$base/vali-demo-privado" '{ "name": "ECR_PASSWORD", "source": { "kind": "native" } }, '
+  commit "registro 1"
+  deploy || fail "el despliegue con registro"
+  one=$(tag)
+  new_version "registro 2"
+  commit "registro 2"
+  deploy || fail "el segundo despliegue con registro"
+  [ "$(running)" = "$image:$(tag)" ] || fail "corre $(running)"
+  ! grep -qF "$password" "$work/deploy.log" || fail "la contraseña del registro salió en claro"
+  rollback || fail "el rollback con registro"
+  [ "$(running)" = "$image:$one" ] || fail "el rollback dejó $(running)"
+  ! on_server "grep -q amazonaws ~/.docker/config.json" 2>/dev/null || fail "quedó la sesión del registro en el servidor"
+  on_server "docker ps -q | xargs -r docker rm -f" >/dev/null
+  new_version "sin registro"
+}
+if [ "$mode" = aws ]; then with_registry; fi
+
+cut_internet
+configure api '{ "kind": "ssh-transfer", "keepVersions": 2 }' "$base/vali-demo"
 
 echo "== 1. primera versión, con migración, secreto y prueba de humo"
 commit "version 1"
@@ -129,6 +189,12 @@ second=$(tag)
 [ "$(running)" = "api:$second" ] || fail "corre $(running)"
 rollback || fail "el rollback"
 [ "$(running)" = "api:$first" ] || fail "el rollback dejó $(running)"
+
+echo "== 2b. un despliegue cortado a mitad: rollback reactiva la última que funcionó"
+on_server "printf dev-sha-cortado >$base/vali-demo/.vali/pending"
+rollback || fail "el rollback tras un corte"
+grep -q "quedó a medias" "$work/rollback.log" || fail "no vio el corte"
+[ "$(running)" = "api:$first" ] || fail "tras el corte quedó $(running)"
 
 echo "== 3. una migración que falla no despliega"
 deploy || fail "volver a la segunda"
@@ -168,5 +234,5 @@ commit "huella cambiada"
 grep -q "la huella de" "$work/deploy.log" || fail "falló por otra cosa"
 [ "$(running)" = "api:$second" ] || fail "cambió lo que corre"
 
-echo "Correcto: los seis escenarios."
+echo "Correcto: todos los escenarios ($mode)."
 echo "Borra el clon $work cuando termines."

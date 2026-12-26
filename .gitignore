@@ -10,3 +10,7 @@ pruebas/aws/.terraform/
 pruebas/aws/terraform.tfstate*
 pruebas/aws/tfplan
 pruebas/aws/terraform.tfvars
+pruebas/vps/aws/.terraform/
+pruebas/vps/aws/terraform.tfstate*
+pruebas/vps/aws/tfplan
+pruebas/vps/aws/terraform.tfvars

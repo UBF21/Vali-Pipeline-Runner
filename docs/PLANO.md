@@ -165,7 +165,7 @@ Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activ
 | `ssh-compose` | `docker compose up -d` con `IMAGE_TAG` | Tag anterior, retenido en la VPS |
 | `azure-container-app` | Nueva revisión | Revisión anterior |
 
-**VPS sin internet:** la imagen se guarda con `docker save`, se comprime y entra por SSH a `docker load`. El compose debe usar `image: <imagen>:${IMAGE_TAG}` y se comprueba en el servidor antes de activar. Se retienen `keepVersions` versiones (2 como mínimo), cada una con su compose, en `<remotePath>/.vali/`. Se verifica siempre la huella ed25519 del host. Si la versión nueva no arranca, se vuelve sola a la anterior, y `rollback` se niega hasta el siguiente despliegue bueno. Si requiere VPN, el stage es `runner: local` y no se genera para la nube.
+**VPS sin internet:** la imagen se guarda con `docker save`, se comprime y entra por SSH a `docker load`. El compose debe usar `image: <imagen>:${IMAGE_TAG}` y se comprueba en el servidor antes de activar. Se retienen `keepVersions` versiones (2 como mínimo), cada una con su compose, en `<remotePath>/.vali/`. Se verifica siempre la huella ed25519 del host. Si la versión nueva no arranca, se vuelve sola a la anterior, y `rollback` se niega hasta el siguiente despliegue bueno. Si el cambio se cortó a mitad, `rollback` reactiva la última que funcionó. La etiqueta lleva el ambiente (`dev-sha-…`) y el servidor admite un despliegue a la vez (`flock`). `rollback` no descarga imágenes: usa las retenidas. Si requiere VPN, el stage es `runner: local` y no se genera para la nube.
 
 ## 7. Terraform
 

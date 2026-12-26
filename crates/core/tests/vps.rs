@@ -114,3 +114,23 @@ fn the_registry_password_must_be_declared() {
     assert!(has_errors(&validate(&spec(&value))));
     assert!(!has_errors(&validate(&spec(&private()))));
 }
+
+#[test]
+fn each_environment_has_its_own_image_tags() {
+    let plan = deploy(&example()).unwrap();
+    for script in [&stage(&plan, "publicar").steps[2].script, &stage(&plan, "desplegar").steps[1].script] {
+        assert!(script.contains("VALI_TAG=\"$VALI_ENVIRONMENT-sha-$VALI_SHORT_SHA\""), "{script}");
+    }
+}
+
+#[test]
+fn an_interrupted_activation_is_remembered_and_the_server_is_locked() {
+    let plan = deploy(&example()).unwrap();
+    let activate = &stage(&plan, "desplegar").steps[1].script;
+    let rollback = compile_rollback(&spec(&example()), "prod").unwrap();
+    let rollback = &rollback.stages[0].steps[0].script;
+    for script in [activate, rollback] {
+        assert!(script.contains("$state/pending") && script.contains("flock -n"), "{script}");
+    }
+    assert!(rollback.contains("--pull never"), "volver atrás no descarga nada: {rollback}");
+}
