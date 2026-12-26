@@ -81,6 +81,8 @@ fn keep_out_of_git(repo: &Path) {
         .arg("-C")
         .arg(repo)
         .args(["check-ignore", "-q", ".vali-pipeline/history.db"])
+        // Heredar la entrada dejaba a git colgado mientras `--cancel-on-stdin` la lee (Windows)
+        .stdin(std::process::Stdio::null())
         .status()
         .is_ok_and(|status| status.success());
     let file = repo.join(DIRECTORY).join(".gitignore");

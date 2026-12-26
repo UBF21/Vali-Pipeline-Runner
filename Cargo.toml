@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-common", "crates/dialect-github", "crates/dialect-gitlab", "crates/history-sqlite", "crates/provider-aws", "crates/provider-ssh"]
+members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-common", "crates/dialect-github", "crates/dialect-gitlab", "crates/history-sqlite", "crates/provider-aws", "crates/provider-ssh", "crates/app", "crates/gui"]
+default-members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-common", "crates/dialect-github", "crates/dialect-gitlab", "crates/history-sqlite", "crates/provider-aws", "crates/provider-ssh", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +14,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
 thiserror = "2.0"
 tempfile = "3"
+vali-app = { path = "crates/app" }
 vali-core = { path = "crates/core" }
 vali-dialect-common = { path = "crates/dialect-common" }
 vali-dialect-github = { path = "crates/dialect-github" }

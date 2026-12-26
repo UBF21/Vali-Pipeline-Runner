@@ -179,3 +179,42 @@ EXPOSE 8081/tcp
     assert!(dev.contains("port          = 8081"), "{dev}");
     assert_eq!(infra(), Some(4), "no pisa Terraform existente");
 }
+
+#[test]
+#[ignore = "requiere Docker"]
+fn with_an_open_input_the_run_still_finishes() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(".vali-pipeline")).unwrap();
+    let spec = r#"{ "schemaVersion": 1, "name": "t", "triggers": [{ "event": "pullRequest" }],
+        "stages": [{ "name": "a", "steps": [{ "run": "true" }] }] }"#;
+    std::fs::write(dir.path().join(".vali-pipeline/spec.json"), spec).unwrap();
+    let git = |args: &[&str]| {
+        let identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let status = std::process::Command::new("git").arg("-C").arg(dir.path()).args(identity).args(args).status();
+        assert!(status.unwrap().success());
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "t"]);
+
+    // La entrada queda abierta, como la deja la aplicación mientras no se cancela
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_vali-pipeline"))
+        .args(["run", "--cancel-on-stdin", "--repo"])
+        .arg(dir.path())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if std::time::Instant::now() > limit {
+            child.kill().unwrap();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    };
+    assert_eq!(status.and_then(|s| s.code()), Some(0), "se quedó esperando la entrada");
+}

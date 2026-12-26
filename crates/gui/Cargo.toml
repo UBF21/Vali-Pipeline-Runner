@@ -1,0 +1,18 @@
+[package]
+name = "vali-pipeline-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+serde.workspace = true
+tauri = "2.13"
+tauri-plugin-dialog = "2"
+vali-app.workspace = true
+
+[lints]
+workspace = true

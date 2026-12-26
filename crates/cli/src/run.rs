@@ -50,6 +50,7 @@ pub fn probe(location: &Location, spec: &PipelineSpec) -> Result<RunReport, Exit
         allow_fork: false,
         dirty: false,
         from: None,
+        cancel_on_stdin: false,
     };
     execute(location, &plan, Execution::of(&args, &plan, None))
 }
@@ -103,6 +104,7 @@ pub struct Execution {
     pub dirty: bool,
     pub sensitive: Sensitive,
     pub label: String,
+    pub cancel_on_stdin: bool,
 }
 
 impl Execution {
@@ -110,14 +112,26 @@ impl Execution {
         let changes = if args.dirty { " +cambios" } else { "" };
         let label = format!("{:?}{changes}", plan.event);
         let sensitive = Sensitive::default();
-        Self { jobs: args.jobs, verbose: args.verbose, commit, dirty: args.dirty, sensitive, label }
+        Self {
+            jobs: args.jobs,
+            verbose: args.verbose,
+            commit,
+            dirty: args.dirty,
+            sensitive,
+            label,
+            cancel_on_stdin: args.cancel_on_stdin,
+        }
     }
 }
 
 pub fn execute(location: &Location, plan: &ExecutionPlan, execution: Execution) -> Result<RunReport, Exit> {
-    let Execution { jobs, verbose, commit, dirty, sensitive, label } = execution;
-    let context =
-        RunContext { repo: location.repo.clone(), jobs, commit, dirty, cancel: cancel_on_ctrl_c()?, sensitive };
+    let Execution { jobs, verbose, commit, dirty, sensitive, label, cancel_on_stdin } = execution;
+    let cancel = cancel_on_ctrl_c()?;
+    if cancel_on_stdin {
+        let signal = cancel.clone();
+        std::thread::spawn(move || cancel_at_end(std::io::stdin().lock(), &signal));
+    }
+    let context = RunContext { repo: location.repo.clone(), jobs, commit, dirty, cancel, sensitive };
     let reporter = Reporter::new(verbose);
     let recorder = Recorder::start();
     // Antes de correr: es el commit que se va a copiar
@@ -155,6 +169,12 @@ pub fn spec_is_committed(location: &Location) -> bool {
         && git(&location.repo, &["status", "--porcelain", "--", &spec]).is_some_and(|changes| changes.is_empty())
 }
 
+/// Lo que llegue se ignora: la señal es que la entrada se cierre.
+fn cancel_at_end(mut input: impl std::io::Read, cancel: &AtomicBool) {
+    let _ = std::io::copy(&mut input, &mut std::io::sink());
+    cancel.store(true, Ordering::SeqCst);
+}
+
 fn cancel_on_ctrl_c() -> Result<Arc<AtomicBool>, Exit> {
     let cancel = Arc::new(AtomicBool::new(false));
     let signal = cancel.clone();
@@ -170,4 +190,16 @@ fn cancel_on_ctrl_c() -> Result<Arc<AtomicBool>, Exit> {
         Exit::NotReady
     })?;
     Ok(cancel)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_the_input_cancels() {
+        let cancel = AtomicBool::new(false);
+        cancel_at_end(&b"ignorado"[..], &cancel);
+        assert!(cancel.load(Ordering::SeqCst));
+    }
 }

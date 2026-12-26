@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vali-Pipeline-Runner</title>
+</head>
+<body>
+  <!-- Provisional y sin estilos: el diseño visual está por decidir -->
+  <h1>Vali-Pipeline-Runner</h1>
+  <form id="open">
+    <label>Carpeta del repo <input id="path" size="70" autocomplete="off"></label>
+    <button type="button" id="pick">Elegir</button>
+    <button>Abrir</button>
+  </form>
+  <p id="error" role="alert"></p>
+  <h2 id="name"></h2>
+  <ul id="findings"></ul>
+  <ul id="stages"></ul>
+  <p>
+    <select id="event" aria-label="Evento">
+      <option value="pullRequest">pullRequest</option>
+      <option value="push">push</option>
+      <option value="manual">manual</option>
+    </select>
+    <button type="button" id="run" disabled>Correr</button>
+    <button type="button" id="cancel" disabled>Cancelar</button>
+    <span id="status"></span>
+  </p>
+  <pre id="output"></pre>
+  <h2>Historial</h2>
+  <ul id="runs"></ul>
+  <pre id="log"></pre>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -238,6 +238,8 @@ crates/
   provider-azure/     identidad, ACR, Container Apps, Key Vault
   history-sqlite/     Diesel, con SQLite incluido
   cli/
+  app/                casos de uso que la GUI comparte con la CLI
+  gui/                ventana Tauri; fuera de `default-members`
 ```
 
 `core` no depende de ningún otro crate. Puertos: `PipelineDialect`, `ExecutionEngine`, `CloudIdentity`, `ImageRegistry`, `Deployer`, `SecretsProvider`, `RepoProvider`, `RunStore`.
@@ -259,9 +261,13 @@ Cada una se cierra al cumplir su criterio, no por fecha.
 | 0.3 | `init` con detección de Node y .NET, plantillas, historial, caché | Un repo nuevo de cada tipo corre sin editar el spec, y uno sin tests no recibe paso de tests |
 | 0.4 | AWS: ECR, ECS, Terraform existente, rollback | Despliegue y rollback en `dev` |
 | 0.5 | VPS por SSH y VPN | Despliegue y rollback en una VPS, sin salida a internet y con ella |
-| 0.6 | Azure Container Apps (**pendiente**: no hay suscripción de Azure para probarlo) | Despliegue y rollback **sin cambiar `core` ni el motor** |
-| 0.7 | GitLab (hecho, sin probar en un GitLab real) y Bitbucket; generación de módulos Terraform | Mismas pruebas de paridad |
+| 0.6 | Azure Container Apps (**fuera de alcance por ahora: no hay cuentas para probarlo**) | Despliegue y rollback **sin cambiar `core` ni el motor** |
+| 0.7 | GitLab (hecho, sin probar en un GitLab real); generación de módulos Terraform. Bitbucket: **fuera de alcance por ahora: no hay cuentas para probarlo** | Mismas pruebas de paridad |
 | 1.0 | GUI con Tauri | Usa los mismos casos de uso que la CLI |
+
+### Estado de la 1.0
+
+**26 dic 2026:** primera porción. `cargo build -p vali-pipeline-gui -p vali-pipeline-runner` y `target/debug/vali-pipeline-gui [carpeta]` abren un repo, muestran stages, validación e historial, y corren el pipeline con salida en vivo y cancelación (la ventana ejecuta la CLI con `--cancel-on-stdin`; si la ventana muere, la corrida se cancela y limpia). Sin despliegue ni rollback. **La interfaz es provisional y sin estilos: el diseño visual está por decidir.**
 
 ### Prueba de la 0.5
 

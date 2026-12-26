@@ -171,6 +171,9 @@ struct RunArgs {
     /// Permite ejecutar un PR de un fork, si el spec también lo permite. Revisa antes su código
     #[arg(long, requires = "pr")]
     allow_fork: bool,
+    /// Cancela cuando se cierra la entrada estándar; lo usa la aplicación de escritorio
+    #[arg(long, hide = true)]
+    cancel_on_stdin: bool,
 }
 
 #[derive(Args)]

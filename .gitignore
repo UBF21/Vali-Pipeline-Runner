@@ -14,3 +14,6 @@ pruebas/vps/aws/.terraform/
 pruebas/vps/aws/terraform.tfstate*
 pruebas/vps/aws/tfplan
 pruebas/vps/aws/terraform.tfvars
+
+# Lo genera tauri-build
+crates/gui/gen/
