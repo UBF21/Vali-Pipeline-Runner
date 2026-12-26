@@ -154,3 +154,11 @@ fn terraform_apply_inspects_a_plan_it_could_read_and_a_remote_state() {
     assert!(script.contains("show -json \"$plan\" >\"$shown\""), "{script}");
     assert!(script.contains(".terraform/terraform.tfstate"), "{script}");
 }
+
+#[test]
+fn the_migration_revision_is_not_taken_for_a_failed_deploy() {
+    let plan = deploy(&example(), "dev").unwrap();
+    let script = &stage(&plan, "desplegar").steps[0].script;
+    // Sin etiqueta: una migración fallida no debe impedir el rollback de lo que está corriendo
+    assert!(script.contains("previous=\nnew=$(register)"), "{script}");
+}

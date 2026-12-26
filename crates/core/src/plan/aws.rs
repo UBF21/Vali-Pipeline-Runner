@@ -87,7 +87,9 @@ else
   aws ecs tag-resource --resource-arn "$new" --tags key=vali:healthy,value=true
 fi"#;
 
-const MIGRATE: &str = r#"new=$(register)
+const MIGRATE: &str = r#"# La revisión de la migración no se despliega: sin etiqueta, para que rollback no la tome por un intento fallido
+previous=
+new=$(register)
 network=$(aws ecs describe-services --cluster "$VALI_ECS_CLUSTER" --services "$VALI_ECS_SERVICE" \
   --query 'services[0].networkConfiguration' --output json)
 container=$(jq -r --arg image "$image" 'first(.containerDefinitions[] | select(.image == $image)).name' "$next")
