@@ -108,3 +108,20 @@ fn consumed_artifacts_keep_the_producer_path() {
     let plan = plan(&spec, Event::PullRequest).unwrap();
     assert_eq!(stage(&plan, "imagen").consumes[0].path, "apps/web/dist");
 }
+
+#[test]
+fn starting_at_a_stage_keeps_what_follows_and_who_produces_what_it_consumes() {
+    let mut spec = example();
+    spec["stages"][2]["produces"] = json!([{ "name": "dist", "path": "dist" }]);
+    spec["stages"][5]["consumes"] = json!(["dist"]);
+    spec["stages"][5]["dependsOn"] = json!(["calidad"]);
+    let mut planned = plan(&spec, Event::PullRequest).unwrap();
+    let from = planned.stages.iter().find(|s| !s.consumes.is_empty()).unwrap().name.clone();
+    planned.start_at(&from).unwrap();
+    let names: Vec<&str> = planned.stages.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["calidad", from.as_str()]);
+    assert!(omitted(&planned).contains(&"sast"));
+    let known = |d: &String| names.contains(&d.as_str());
+    assert!(planned.stages.iter().all(|s| s.depends_on.iter().all(known)));
+    assert!(matches!(planned.start_at("nada"), Err(PlanError::UnknownStage(_))));
+}

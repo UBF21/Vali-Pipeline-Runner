@@ -4,7 +4,7 @@ mod actions;
 mod aws;
 mod deploy;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 pub use deploy::{Deployment, compile_deploy, compile_rollback};
@@ -79,8 +79,50 @@ pub enum PlanError {
     UnsupportedPlatform(String),
     #[error("ningún stage de `push` despliega")]
     NothingToDeploy,
+    #[error("el plan no tiene un stage '{0}'")]
+    UnknownStage(String),
     #[error("'{stage}': {message}")]
     InvalidStage { stage: String, message: String },
+}
+
+impl ExecutionPlan {
+    /// Deja el stage, los que dependen de él y los que producen lo que consumen.
+    pub fn start_at(&mut self, stage: &str) -> Result<(), PlanError> {
+        if !self.stages.iter().any(|s| s.name == stage) {
+            return Err(PlanError::UnknownStage(stage.to_owned()));
+        }
+        let mut kept = BTreeSet::from([stage.to_owned()]);
+        loop {
+            let needed: Vec<&str> = self
+                .stages
+                .iter()
+                .filter(|s| kept.contains(&s.name))
+                .flat_map(|s| &s.consumes)
+                .map(|a| a.name.as_str())
+                .collect();
+            let follows = |s: &&PlannedStage| {
+                let after = s.depends_on.iter().any(|d| kept.contains(d));
+                after || s.produces.iter().any(|a| needed.contains(&a.name.as_str()))
+            };
+            let added: Vec<String> = self
+                .stages
+                .iter()
+                .filter(|s| !kept.contains(&s.name))
+                .filter(follows)
+                .map(|s| s.name.clone())
+                .collect();
+            if added.is_empty() {
+                break;
+            }
+            kept.extend(added);
+        }
+        let skipped = self.stages.iter().filter(|s| !kept.contains(&s.name));
+        let reason = format!("queda antes de '{stage}' (--from)");
+        self.omitted.extend(skipped.map(|s| Omitted { stage: s.name.clone(), reason: reason.clone() }));
+        self.stages.retain(|s| kept.contains(&s.name));
+        self.stages.iter_mut().for_each(|s| s.depends_on.retain(|d| kept.contains(d)));
+        Ok(())
+    }
 }
 
 pub fn compile(spec: &PipelineSpec, event: Event) -> Result<ExecutionPlan, PlanError> {

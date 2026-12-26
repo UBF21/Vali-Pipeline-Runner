@@ -143,6 +143,12 @@ struct RunArgs {
     /// Muestra toda la salida en vivo
     #[arg(long)]
     verbose: bool,
+    /// Prueba también los cambios sin commit y los archivos nuevos
+    #[arg(long, conflicts_with = "pr")]
+    dirty: bool,
+    /// Empieza en este stage
+    #[arg(long, conflicts_with = "pr")]
+    from: Option<String>,
     /// Prueba la cabeza de este PR y publica el resultado como estado del commit
     #[arg(long, conflicts_with = "event")]
     pr: Option<u64>,

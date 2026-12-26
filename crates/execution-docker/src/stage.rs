@@ -338,9 +338,11 @@ impl StageRunner<'_> {
             interruption => return Err(Stop::Interrupted(interruption)),
         };
         let ok = code == Some(0);
+        let access = stage.access;
         let (stage, label) = (stage_name.clone(), step.label.clone());
         (self.on_event)(RunEvent::StepFinished { stage, step: label, ok, elapsed: start.elapsed() });
-        if !ok {
+        // Con acceso no hay comprobaciones que dar por hechas, y la CLI de AWS sale con 254 al fallar
+        if !ok && access == Access::None {
             never_checked(code, is_running(container))?;
         }
         Ok(ok)

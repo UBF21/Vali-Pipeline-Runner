@@ -34,7 +34,7 @@ impl ExecutionEngine for DockerEngine {
         let _alive = lock_for_run()?;
         let resources = RunResources::new();
         on_event(RunEvent::Preparing("Copiando el commit".into()));
-        let source = source::load(&context.repo, &image, &resources, watch)?;
+        let source = source::load(&context.repo, context.dirty, &image, &resources, watch)?;
         if context.commit.as_ref().is_some_and(|commit| *commit != source.sha) {
             return Err(EngineError::Environment("HEAD cambió antes de copiar el commit".into()));
         }

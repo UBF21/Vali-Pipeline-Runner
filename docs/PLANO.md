@@ -111,7 +111,7 @@ Compilar, testear y revisar código van con `run`: cada proyecto ya tiene sus co
 5. **Imagen base:** Ubuntu 24.04 con git, curl, jq, `libatomic1` (lo exige Node 26) y el cliente de Docker. El Dockerfile va dentro del binario y se construye en local. Las herramientas se instalan con `mise` en un volumen de caché.
 6. **Fin:** contenedores, redes y volúmenes de la corrida se borran siempre, con éxito, fallo, timeout o Ctrl+C. `clean` recoge lo que deje un corte de luz, usando etiquetas de Docker.
 
-Pendientes: `run --dirty` (probar cambios sin commit) y `run --from=<stage>`.
+`run --dirty` prueba además los cambios sin commit y los archivos nuevos (lo ignorado por git y los secretos locales no viajan). `run --from=<stage>` corre ese stage, lo que depende de él y quien produce lo que consume. Ninguno se combina con `--pr`.
 La primera corrida necesita red para imágenes y dependencias; las siguientes dependen de la caché.
 
 **Docker por stage:** con `docker: true` el stage usa un daemon propio y desechable. Lo que un paso cree muere con él y `docker run -v "$PWD:…"` monta el código.
@@ -151,7 +151,9 @@ Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activ
 - Un solo despliegue a la vez por ambiente.
 - En GitHub, los revisores de un Environment se configuran a mano y dependen del plan. `doctor` avisa; el YAML no puede garantizarlo.
 
-**Rollback:** `rollback --environment=<e>` reactiva la imagen anterior sin reconstruir. No revierte migraciones, que deben ser compatibles con la versión previa.
+**Rollback:** `rollback --environment=<e>` reactiva la imagen anterior sin reconstruir. No revierte migraciones, que deben ser compatibles con la versión previa. En ECS cada revisión lleva la etiqueta `vali:previous`, así que no depende del historial de una máquina.
+
+**Estado de la 0.4:** `deploy` y `rollback` funcionan desde local para AWS. Falta probarlos contra una cuenta (`pruebas/probar-aws.sh`) y generar en GitHub los stages con acceso (OIDC); hasta entonces el workflow los omite.
 
 | Destino | Activación | Rollback |
 |---|---|---|
@@ -247,6 +249,7 @@ Ninguno bloquea la etapa 0.1.
 | Punto | Se comprueba en |
 |---|---|
 | El workflow generado da en GitHub el mismo resultado que en local (pasa `actionlint`; falta subirlo) | Cierre de 0.2 |
+| Despliegue y rollback reales en AWS | Cierre de 0.4 |
 | Un contenedor de Docker Desktop alcanza la VPS por la VPN | Inicio de 0.5 |
 | Permisos de la llave SSH al entrar al contenedor desde Windows | Inicio de 0.5 |
 | Cómo pasar la sesión de `az` de Windows al contenedor | Inicio de 0.6 |

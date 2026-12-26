@@ -4,3 +4,8 @@
 .claude/
 docs/alcance-original/
 .claude/review-ok/
+
+# Terraform de la prueba de AWS (el estado queda solo en disco)
+pruebas/aws/.terraform/
+pruebas/aws/terraform.tfstate*
+pruebas/aws/tfplan

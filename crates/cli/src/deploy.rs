@@ -40,7 +40,7 @@ pub fn run(location: &Location, args: &DeployArgs, kind: Kind) -> Result<Exit, E
     let sensitive = sensitive(location, &spec, &plan, &account, &environment.name)?;
     let action = if kind == Kind::Deploy { "deploy" } else { "rollback" };
     let label = format!("{action} {}", environment.name);
-    let execution = Execution { jobs: args.jobs, verbose: args.verbose, commit, sensitive, label };
+    let execution = Execution { jobs: args.jobs, verbose: args.verbose, commit, dirty: false, sensitive, label };
     execute(location, &plan, execution).map(|report| exit_of(&report))
 }
 

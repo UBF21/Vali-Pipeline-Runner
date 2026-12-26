@@ -56,7 +56,14 @@ fn run_in(repo: &Path, stages: Value, cancel: Arc<AtomicBool>) -> Result<Run, En
         "images": [{ "name": "app" }], "stages": stages });
     let plan = compile(&PipelineSpec::from_json(&spec.to_string()).unwrap(), Event::Push).unwrap();
     let events = Mutex::new(Vec::new());
-    let context = RunContext { repo: repo.to_owned(), jobs: 2, commit: None, cancel, sensitive: Default::default() };
+    let context = RunContext {
+        repo: repo.to_owned(),
+        jobs: 2,
+        commit: None,
+        dirty: false,
+        cancel,
+        sensitive: Default::default(),
+    };
     let report = DockerEngine.run(&plan, &context, &|e| events.lock().unwrap().push(e))?;
     Ok(Run { report, events: events.into_inner().unwrap() })
 }
@@ -234,4 +241,36 @@ fn a_reported_stage_still_hands_over_its_artifacts() {
         { "name": "b", "dependsOn": ["a"], "consumes": ["d"], "steps": [{ "run": "cat a.txt" }] }
     ]));
     assert_eq!(run.status("b"), StageStatus::Passed, "{}", run.output());
+}
+
+#[test]
+#[ignore = "necesita Docker"]
+fn dirty_includes_the_working_tree_but_not_ignored_files_or_local_secrets() {
+    let repo = repo();
+    let write = |name: &str, text: &str| std::fs::write(repo.path().join(name), text).unwrap();
+    std::fs::create_dir(repo.path().join(".vali-pipeline")).unwrap();
+    write(".gitignore", "ignorado.txt\n");
+    write("a.txt", "cambio\n");
+    write("nuevo.txt", "x");
+    write("ignorado.txt", "x");
+    write(".vali-pipeline/secrets.dev.local.env", "A=b");
+    let spec = json!({ "schemaVersion": 1, "name": "prueba", "triggers": [{ "event": "push" }],
+        "stages": [{ "name": "ver", "steps": [{ "run": "cat a.txt; find . -type f -not -path './.git/*'" }] }] });
+    let plan = compile(&PipelineSpec::from_json(&spec.to_string()).unwrap(), Event::Push).unwrap();
+    let events = Mutex::new(Vec::new());
+    let context = RunContext {
+        repo: repo.path().to_owned(),
+        jobs: 1,
+        commit: None,
+        dirty: true,
+        cancel: Arc::default(),
+        sensitive: Default::default(),
+    };
+    let report = DockerEngine.run(&plan, &context, &|e| events.lock().unwrap().push(e)).unwrap();
+    let run = Run { report, events: events.into_inner().unwrap() };
+    let output = run.output();
+    assert!(output.contains("cambio") && output.contains("./nuevo.txt"), "{output}");
+    assert!(!output.contains("./ignorado.txt") && !output.contains("secrets.dev"), "{output}");
+    let refs = Command::new("git").arg("-C").arg(repo.path()).args(["for-each-ref", "refs/vali"]).output().unwrap();
+    assert!(refs.stdout.is_empty(), "la referencia temporal se borra");
 }

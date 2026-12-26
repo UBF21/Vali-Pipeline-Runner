@@ -26,6 +26,8 @@ pub struct RunContext {
     pub jobs: usize,
     /// Si se indica, el motor falla en lugar de probar otro commit.
     pub commit: Option<String>,
+    /// Probar la carpeta como está: cambios sin commit y archivos nuevos, salvo lo ignorado por git.
+    pub dirty: bool,
     pub cancel: Arc<AtomicBool>,
     pub sensitive: Sensitive,
 }
