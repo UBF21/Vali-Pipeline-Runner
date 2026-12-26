@@ -237,10 +237,21 @@ Cada una se cierra al cumplir su criterio, no por fecha.
 | 0.2 | GitHub, estado del PR, interruptor | Un repo de prueba da igual resultado en local y en GitHub, en verde y en rojo |
 | 0.3 | `init` con detección de Node y .NET, plantillas, historial, caché | Un repo nuevo de cada tipo corre sin editar el spec, y uno sin tests no recibe paso de tests |
 | 0.4 | AWS: ECR, ECS, Terraform existente, rollback | Despliegue y rollback en `dev` |
-| 0.5 | VPS por SSH y VPN | Despliegue y rollback en una VPS sin salida a internet |
+| 0.5 | VPS por SSH y VPN | Despliegue y rollback en una VPS, sin salida a internet y con ella |
 | 0.6 | Azure Container Apps | Despliegue y rollback **sin cambiar `core` ni el motor** |
 | 0.7 | GitLab y Bitbucket; generación de módulos Terraform | Mismas pruebas de paridad |
 | 1.0 | GUI con Tauri | Usa los mismos casos de uso que la CLI |
+
+### Prueba de la 0.5
+
+Se levanta una instancia Linux con Docker y Compose, desechable, y se prueban los dos casos. El primero es el que hoy hace falta resolver.
+
+| Caso | Cómo llega la imagen | Registro (`registry`) |
+|---|---|---|
+| Servidor sin salida a internet | Se empaqueta aquí (`docker save`), se sube por SSH, `docker load` y `docker compose up -d` | `ssh-transfer` |
+| Servidor con salida a internet | Se publica en un registro y el servidor la descarga (`docker compose pull` y `up -d`) | `private` |
+
+En los dos: desplegar dos versiones y volver a la primera. Para el caso sin internet, Docker se instala antes y luego se corta la salida de la instancia, dejando solo la entrada SSH; así se comprueba que nada intenta descargar.
 
 ## 12. Lo que falta comprobar
 
