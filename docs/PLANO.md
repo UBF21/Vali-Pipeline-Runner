@@ -157,7 +157,7 @@ Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activ
 
 **Límites conocidos:** cancelar o agotar el tiempo no deshace lo ya enviado a AWS (un despliegue en ECS sigue; un `apply` cortado puede dejar el state bloqueado). El candado y la comprobación de `origin` son de una máquina y del inicio de la corrida: dos personas desplegando a la vez pueden dejar el commit más antiguo.
 
-**Estado de la 0.4:** `deploy` y `rollback` funcionan desde local para AWS. Falta probarlos contra una cuenta (`pruebas/probar-aws.sh`) y generar en GitHub los stages con acceso (OIDC); hasta entonces el workflow los omite.
+**Estado de la 0.4:** `deploy` y `rollback` funcionan desde local para AWS. Probados el 25 dic 2026 contra una cuenta de pruebas (`pruebas/probar-aws.sh`: dos versiones y vuelta a la primera). Sin probar contra AWS real: `TerraformPlan`, `TerraformApply`, `RunMigrations`, `SmokeTest` y los secretos de Secrets Manager. Falta generar en GitHub los stages con acceso (OIDC); hasta entonces el workflow los omite.
 
 | Destino | Activación | Rollback |
 |---|---|---|
@@ -264,7 +264,7 @@ Ninguno bloquea la etapa 0.1.
 | Punto | Se comprueba en |
 |---|---|
 | El workflow generado da en GitHub el mismo resultado que en local (pasa `actionlint`; falta subirlo) | Cierre de 0.2 |
-| Despliegue y rollback reales en AWS | Cierre de 0.4 |
+| Terraform, migraciones, prueba de humo y Secrets Manager contra AWS real | Cierre de 0.4 |
 | Un contenedor de Docker Desktop alcanza la VPS por la VPN | Inicio de 0.5 |
 | Permisos de la llave SSH al entrar al contenedor desde Windows | Inicio de 0.5 |
 | Cómo pasar la sesión de `az` de Windows al contenedor | Inicio de 0.6 |
