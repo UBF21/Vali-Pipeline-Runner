@@ -74,10 +74,19 @@ echo "$URL responde""#;
 
 const TERRAFORM_PLAN: &str = "terraform plan -input=false";
 
-const TERRAFORM_APPLY: &str = r#"plan=$(mktemp)
+const TERRAFORM_APPLY: &str = r#"# Sin backend remoto el state moriría con este contenedor
+backend=$(jq -r '.backend.type // "local"' .terraform/terraform.tfstate 2>/dev/null || echo local)
+if [ "$backend" = local ]; then
+  echo "$(pwd) no tiene un backend remoto; no se aplica" >&2
+  exit 1
+fi
+plan=$(mktemp)
 terraform plan -input=false -out="$plan"
-destroyed=$(terraform show -json "$plan" |
-  jq -r '[.resource_changes[]? | select(.change.actions | index("delete")) | .address] | join(" ")')
+# Cada orden por separado: en una tubería, un `show` fallido dejaría la lista vacía y se aplicaría a ciegas
+shown=$(mktemp)
+terraform show -json "$plan" >"$shown"
+test -s "$shown"
+destroyed=$(jq -er '[.resource_changes[]? | select(.change.actions | index("delete")) | .address] | join(" ")' "$shown")
 if [ -n "$destroyed" ]; then
   echo "el plan borra o reemplaza, y eso no se aplica solo: $destroyed" >&2
   exit 1

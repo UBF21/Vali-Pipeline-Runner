@@ -28,6 +28,7 @@ pub fn run(location: &Location, args: &DeployArgs, kind: Kind) -> Result<Exit, E
         return Err(Exit::InvalidSpec);
     };
 
+    guards::committed_spec(location)?;
     // Volver atrás no depende del código que haya en la carpeta
     let commit = if kind == Kind::Deploy { Some(guards::deployable_commit(location, &environment)?) } else { None };
     if !args.force_local {

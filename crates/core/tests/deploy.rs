@@ -48,8 +48,8 @@ fn the_environment_reaches_the_scripts_as_variables() {
 fn variables_are_resolved_and_secrets_are_only_named() {
     let plan = deploy(&example(), "dev").unwrap();
     let steps = &stage(&plan, "desplegar").steps;
-    assert_eq!(steps[0].secrets["MIGRATION_TOKEN"], "MIGRATION_TOKEN");
-    assert!(!steps[0].env.contains_key("MIGRATION_TOKEN"), "el valor no está en el plan");
+    assert_eq!(steps[2].secrets["SMOKE_TOKEN"], "SMOKE_TOKEN");
+    assert!(!steps[2].env.contains_key("SMOKE_TOKEN"), "el valor no está en el plan");
     assert_eq!(steps[2].env["URL"], "https://api.dev.example.com/health");
 }
 
@@ -109,4 +109,48 @@ fn other_platforms_are_not_supported_yet() {
     let vps: Value = serde_json::from_str(include_str!("../../../docs/ejemplos/vps-ssh.json")).unwrap();
     let name = vps["environments"][0]["name"].as_str().unwrap().to_owned();
     assert!(deploy(&vps, &name).unwrap_err().to_string().contains("0.5"));
+}
+
+#[test]
+fn nothing_is_written_before_every_check_passes() {
+    let mut value = example();
+    for stage in value["stages"].as_array_mut().unwrap() {
+        if stage["name"] == "publicar" {
+            stage.as_object_mut().unwrap().remove("dependsOn");
+        }
+    }
+    let plan = deploy(&value, "dev").unwrap();
+    let publish = &stage(&plan, "publicar").depends_on;
+    for check in plan.stages.iter().filter(|s| s.access == Access::None) {
+        assert!(publish.contains(&check.name), "falta {}: {publish:?}", check.name);
+    }
+}
+
+#[test]
+fn values_that_would_be_dropped_are_an_error() {
+    let secret = json!({ "T": { "secret": "SMOKE_TOKEN" } });
+    let mut without_access = example();
+    without_access["stages"][2]["steps"][1]["env"] = secret.clone();
+    assert!(deploy(&without_access, "dev").is_err(), "un stage sin acceso no recibe secretos");
+    let mut migration = example();
+    let last = migration["stages"].as_array().unwrap().len() - 1;
+    migration["stages"][last]["steps"][0]["env"] = secret;
+    assert!(deploy(&migration, "dev").unwrap_err().to_string().contains("task definition"));
+}
+
+#[test]
+fn a_rollback_skips_revisions_that_never_worked() {
+    let deploy = deploy(&example(), "dev").unwrap();
+    let script = &stage(&deploy, "desplegar").steps[1].script;
+    assert!(script.contains("vali:healthy") && script.contains("rolloutState"), "{script}");
+    let rollback = compile_rollback(&spec(&example()), "dev").unwrap();
+    assert!(rollback.stages[0].steps[0].script.contains("no se completó"));
+}
+
+#[test]
+fn terraform_apply_inspects_a_plan_it_could_read_and_a_remote_state() {
+    let plan = deploy(&example(), "dev").unwrap();
+    let script = &stage(&plan, "infra").steps[0].script;
+    assert!(script.contains("show -json \"$plan\" >\"$shown\""), "{script}");
+    assert!(script.contains(".terraform/terraform.tfstate"), "{script}");
 }

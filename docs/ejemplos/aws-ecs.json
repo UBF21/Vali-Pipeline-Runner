@@ -36,10 +36,10 @@
   ],
   "secrets": [
     {
-      "name": "MIGRATION_TOKEN",
+      "name": "SMOKE_TOKEN",
       "source": {
         "kind": "aws-secrets-manager",
-        "id": "api-ejemplo/migration"
+        "id": "api-ejemplo/smoke"
       }
     }
   ],
@@ -330,11 +330,6 @@
           "params": {
             "image": "api",
             "command": "bun run migrate"
-          },
-          "env": {
-            "MIGRATION_TOKEN": {
-              "secret": "MIGRATION_TOKEN"
-            }
           }
         },
         {
@@ -348,6 +343,9 @@
           "env": {
             "URL": {
               "var": "SMOKE_URL"
+            },
+            "SMOKE_TOKEN": {
+              "secret": "SMOKE_TOKEN"
             }
           }
         }

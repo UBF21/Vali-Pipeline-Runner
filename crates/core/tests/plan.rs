@@ -90,7 +90,7 @@ fn spec_values_are_quoted_for_the_shell() {
 #[test]
 fn secrets_and_variables_are_rejected_until_supported() {
     let mut spec = example();
-    spec["stages"][1]["steps"][0]["env"] = json!({ "TOKEN": { "secret": "MIGRATION_TOKEN" } });
+    spec["stages"][1]["steps"][0]["env"] = json!({ "TOKEN": { "secret": "SMOKE_TOKEN" } });
     assert!(matches!(plan(&spec, Event::PullRequest), Err(PlanError::EnvNotSupported { .. })));
 }
 

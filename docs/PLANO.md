@@ -145,13 +145,17 @@ La primera corrida necesita red para imágenes y dependencias; las siguientes de
 Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activar, prueba de humo, registrar.
 
 **Guardas:**
+- El spec tiene que estar en git sin cambios, también para `rollback`.
+- Todo stage que despliega espera a todas las comprobaciones, aunque el spec no lo diga, y se detiene en su primer fallo.
 - Solo se despliega un commit igual a `origin/<rama>` del ambiente.
 - Un ambiente `protected` pide escribir su nombre. Sin terminal exige `--confirm=<ambiente>`. La confirmación vale para esa corrida.
 - Los stages de PR nunca reciben credenciales de despliegue: el validador lo impide.
 - Un solo despliegue a la vez por ambiente.
 - En GitHub, los revisores de un Environment se configuran a mano y dependen del plan. `doctor` avisa; el YAML no puede garantizarlo.
 
-**Rollback:** `rollback --environment=<e>` reactiva la imagen anterior sin reconstruir. No revierte migraciones, que deben ser compatibles con la versión previa. En ECS cada revisión lleva la etiqueta `vali:previous`, así que no depende del historial de una máquina.
+**Rollback:** `rollback --environment=<e>` reactiva la imagen anterior sin reconstruir. No revierte migraciones, que deben ser compatibles con la versión previa. En ECS cada revisión lleva `vali:previous` (la última que funcionó) y, al completarse, `vali:healthy`; así no depende del historial de una máquina. Si el último despliegue no se completó y el servicio ya está en la versión de antes, `rollback` se niega.
+
+**Límites conocidos:** cancelar o agotar el tiempo no deshace lo ya enviado a AWS (un despliegue en ECS sigue; un `apply` cortado puede dejar el state bloqueado). El candado y la comprobación de `origin` son de una máquina y del inicio de la corrida: dos personas desplegando a la vez pueden dejar el commit más antiguo.
 
 **Estado de la 0.4:** `deploy` y `rollback` funcionan desde local para AWS. Falta probarlos contra una cuenta (`pruebas/probar-aws.sh`) y generar en GitHub los stages con acceso (OIDC); hasta entonces el workflow los omite.
 

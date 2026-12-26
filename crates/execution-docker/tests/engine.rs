@@ -254,6 +254,8 @@ fn dirty_includes_the_working_tree_but_not_ignored_files_or_local_secrets() {
     write("nuevo.txt", "x");
     write("ignorado.txt", "x");
     write(".vali-pipeline/secrets.dev.local.env", "A=b");
+    std::fs::create_dir_all(repo.path().join("api/.vali-pipeline")).unwrap();
+    write("api/.vali-pipeline/secrets.qa.local.env", "A=b");
     let spec = json!({ "schemaVersion": 1, "name": "prueba", "triggers": [{ "event": "push" }],
         "stages": [{ "name": "ver", "steps": [{ "run": "cat a.txt; find . -type f -not -path './.git/*'" }] }] });
     let plan = compile(&PipelineSpec::from_json(&spec.to_string()).unwrap(), Event::Push).unwrap();
@@ -270,7 +272,7 @@ fn dirty_includes_the_working_tree_but_not_ignored_files_or_local_secrets() {
     let run = Run { report, events: events.into_inner().unwrap() };
     let output = run.output();
     assert!(output.contains("cambio") && output.contains("./nuevo.txt"), "{output}");
-    assert!(!output.contains("./ignorado.txt") && !output.contains("secrets.dev"), "{output}");
+    assert!(!output.contains("./ignorado.txt") && !output.contains("/secrets."), "{output}");
     let refs = Command::new("git").arg("-C").arg(repo.path()).args(["for-each-ref", "refs/vali"]).output().unwrap();
     assert!(refs.stdout.is_empty(), "la referencia temporal se borra");
 }

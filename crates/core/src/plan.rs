@@ -9,7 +9,7 @@ use std::time::Duration;
 
 pub use deploy::{Deployment, compile_deploy, compile_rollback};
 
-use crate::spec::{Access, Artifact, EnvValue, Event, History, Mode, PipelineSpec, Stage, Step};
+use crate::spec::{Access, Action, Artifact, EnvValue, Event, History, Mode, PipelineSpec, Stage, Step};
 
 #[derive(Debug, Clone)]
 pub struct ExecutionPlan {
@@ -79,6 +79,10 @@ pub enum PlanError {
     UnsupportedPlatform(String),
     #[error("ningún stage de `push` despliega")]
     NothingToDeploy,
+    #[error("'{0}': las variables de una migración las define la task definition, no `env`")]
+    MigrationEnv(String),
+    #[error("'{stage}': '{name}' es un secreto y el stage no tiene `access`; no le llegaría")]
+    SecretWithoutAccess { stage: String, name: String },
     #[error("el plan no tiene un stage '{0}'")]
     UnknownStage(String),
     #[error("'{stage}': {message}")]
@@ -217,6 +221,9 @@ fn plan_step(
     };
     let label = step.name.clone().or_else(|| step.action.map(|a| format!("{a:?}")));
     let first_line = || script.lines().next().unwrap_or_default().to_owned();
+    if step.action == Some(Action::RunMigrations) && !step.env.is_empty() {
+        return Err(PlanError::MigrationEnv(stage.name.clone()));
+    }
     let (env, secrets) = step_env(stage, &step.env, to)?;
     Ok(PlannedStep {
         label: label.unwrap_or_else(first_line),
@@ -240,6 +247,9 @@ fn step_env(stage: &Stage, env: &BTreeMap<String, EnvValue>, to: Option<&Deploym
                 let found = to.environment.variables.get(variable);
                 let missing = || invalid(stage, format!("'{}' no define '{variable}'", to.environment.name));
                 values.insert(name.clone(), found.ok_or_else(missing)?.clone())
+            }
+            EnvValue::Secret(_) if stage.access == Access::None => {
+                return Err(PlanError::SecretWithoutAccess { stage: stage.name.clone(), name: name.clone() });
             }
             EnvValue::Secret(secret) => secrets.insert(name.clone(), secret.clone()),
         };

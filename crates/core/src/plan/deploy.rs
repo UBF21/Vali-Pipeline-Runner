@@ -1,6 +1,6 @@
 //! Planes que escriben en un ambiente: desplegar y volver a la revisión anterior.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use super::{ExecutionPlan, PlanError, PlannedStage, PlannedStep, actions, aws, plan_stage};
@@ -19,11 +19,36 @@ pub struct Deployment {
 pub fn compile_deploy(spec: &PipelineSpec, environment: &str) -> Result<ExecutionPlan, PlanError> {
     let deployment = deployment(spec, environment)?;
     let active = spec.stages.iter().filter(|s| spec.events_of(s).contains(&Event::Push));
-    let stages = active.map(|s| plan_stage(spec, s, Some(&deployment))).collect::<Result<Vec<_>, _>>()?;
+    let mut stages = active.map(|s| plan_stage(spec, s, Some(&deployment))).collect::<Result<Vec<_>, _>>()?;
     if !stages.iter().any(|s| s.access == Access::Deploy) {
         return Err(PlanError::NothingToDeploy);
     }
+    checks_first(&mut stages);
     Ok(plan(spec, stages, deployment))
+}
+
+/// Cada stage que despliega espera a todas las comprobaciones, lo diga o no el spec.
+fn checks_first(stages: &mut [PlannedStage]) {
+    // Las que corren después de desplegar no se pueden esperar
+    let mut after: BTreeSet<String> =
+        stages.iter().filter(|s| s.access == Access::Deploy).map(|s| s.name.clone()).collect();
+    loop {
+        let follows = |s: &&PlannedStage| !after.contains(&s.name) && s.depends_on.iter().any(|d| after.contains(d));
+        let added: Vec<String> = stages.iter().filter(follows).map(|s| s.name.clone()).collect();
+        if added.is_empty() {
+            break;
+        }
+        after.extend(added);
+    }
+    let checks: Vec<String> = stages
+        .iter()
+        .filter(|s| s.access == Access::None && !after.contains(&s.name))
+        .map(|s| s.name.clone())
+        .collect();
+    for stage in stages.iter_mut().filter(|s| s.access == Access::Deploy) {
+        let missing: Vec<String> = checks.iter().filter(|c| !stage.depends_on.contains(c)).cloned().collect();
+        stage.depends_on.extend(missing);
+    }
 }
 
 pub fn compile_rollback(spec: &PipelineSpec, environment: &str) -> Result<ExecutionPlan, PlanError> {

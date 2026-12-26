@@ -76,7 +76,7 @@ fn v04_undeclared_secret() {
 #[test]
 fn v05_unused_secret_is_a_warning() {
     let mut value = example("aws-ecs.json");
-    remove(&mut stage(&mut value, "desplegar")["steps"][0], "env");
+    remove(&mut stage(&mut value, "desplegar")["steps"][2]["env"], "SMOKE_TOKEN");
     let spec = PipelineSpec::from_json(&value.to_string()).unwrap();
     let findings = validate(&spec);
     assert_eq!(findings.len(), 1);
@@ -170,4 +170,15 @@ fn v01_two_stages_cannot_produce_the_same_artifact() {
 #[test]
 fn v18_a_blank_command_does_nothing() {
     assert_breaks(Rule::V18, |s| stage(s, "calidad")["steps"][1]["run"] = json!("  "));
+}
+
+#[test]
+fn v17_a_stage_that_writes_stops_at_the_first_failure() {
+    let mut spec: serde_json::Value =
+        serde_json::from_str(include_str!("../../../docs/ejemplos/aws-ecs.json")).unwrap();
+    let last = spec["stages"].as_array().unwrap().len() - 1;
+    spec["stages"][last]["failFast"] = serde_json::json!(false);
+    let spec = vali_core::spec::PipelineSpec::from_json(&spec.to_string()).unwrap();
+    let found = vali_core::validate::validate(&spec);
+    assert!(found.iter().any(|f| f.to_string().contains("failFast")), "{found:?}");
 }

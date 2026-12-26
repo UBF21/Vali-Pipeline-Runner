@@ -1,4 +1,7 @@
 //! Acciones de AWS como scripts `sh`. Leen el ambiente de variables `VALI_*`.
+//!
+//! Dos etiquetas en cada revisión sostienen el rollback: `vali:previous`, la última que sí funcionó,
+//! y `vali:healthy`, que solo se pone cuando el despliegue se completa.
 
 /// Imagen del commit en ECR.
 const IMAGE: &str = r#"registry="$VALI_AWS_ACCOUNT.dkr.ecr.$VALI_AWS_REGION.amazonaws.com"
@@ -16,6 +19,10 @@ fi"#;
 /// Funciones sobre el servicio de ECS.
 const SERVICE: &str = r#"service() {
   aws ecs describe-services --cluster "$VALI_ECS_CLUSTER" --services "$VALI_ECS_SERVICE" --query "$1" --output text
+}
+tag() {
+  aws ecs describe-task-definition --task-definition "$1" --include TAGS \
+    --query "tags[?key=='$2'] | [0].value" --output text
 }
 current=$(service 'services[0].taskDefinition')
 case "$current" in
@@ -45,7 +52,8 @@ const ACTIVATE: &str = r#"activate() {
 
 /// Deja en `$next` la definición actual con la imagen del commit.
 const NEXT_DEFINITION: &str = r#"next=$(mktemp)
-aws ecs describe-task-definition --task-definition "$current" --query taskDefinition --output json |
+definition=$(aws ecs describe-task-definition --task-definition "$current" --query taskDefinition --output json)
+printf '%s' "$definition" |
   jq --arg image "$image" --arg repository "$registry/$VALI_ECR_REPOSITORY" '
     def ours: .image | startswith($repository + ":") or startswith($repository + "@");
     if any(.containerDefinitions[]; ours) then . else error("ningún contenedor usa " + $repository) end
@@ -55,8 +63,16 @@ aws ecs describe-task-definition --task-definition "$current" --query taskDefini
 running=$(aws ecs describe-task-definition --task-definition "$current" \
   --query "length(taskDefinition.containerDefinitions[?image=='$image'])" --output text)"#;
 
-const REGISTER: &str = r#"register() {
-  aws ecs register-task-definition --cli-input-json "file://$next" --tags "key=vali:previous,value=$current" \
+/// A dónde volver: la actual solo si funciona; si quedó a medias, la última que sí lo hizo.
+const REGISTER: &str = r#"previous=$current
+rollout=$(service "services[0].deployments[?status=='PRIMARY'] | [0].rolloutState")
+[ "$rollout" = COMPLETED ] || previous=$(tag "$current" vali:previous)
+register() {
+  case "$previous" in
+    arn:*) set -- --tags "key=vali:previous,value=$previous" ;;
+    *) set -- ;;
+  esac
+  aws ecs register-task-definition --cli-input-json "file://$next" "$@" \
     --query taskDefinition.taskDefinitionArn --output text
 }"#;
 
@@ -68,6 +84,7 @@ else
   echo "antes: $current"
   echo "ahora: $new"
   activate "$new"
+  aws ecs tag-resource --resource-arn "$new" --tags key=vali:healthy,value=true
 fi"#;
 
 const MIGRATE: &str = r#"new=$(register)
@@ -79,17 +96,35 @@ overrides=$(jq -cn --arg name "$container" --arg command "$command" \
 set -- --cluster "$VALI_ECS_CLUSTER" --task-definition "$new" --overrides "$overrides" --launch-type FARGATE
 [ "$network" = null ] || set -- "$@" --network-configuration "$network"
 task=$(aws ecs run-task "$@" --query 'tasks[0].taskArn' --output text)
-aws ecs wait tasks-stopped --cluster "$VALI_ECS_CLUSTER" --tasks "$task"
+# `wait tasks-stopped` se rinde a los 10 minutos con la migración en marcha; aquí manda el límite del stage
+status=
+while [ "$status" != STOPPED ]; do
+  sleep 6
+  status=$(aws ecs describe-tasks --cluster "$VALI_ECS_CLUSTER" --tasks "$task" \
+    --query 'tasks[0].lastStatus' --output text)
+done
 code=$(aws ecs describe-tasks --cluster "$VALI_ECS_CLUSTER" --tasks "$task" \
   --query "tasks[0].containers[?name=='$container'] | [0].exitCode" --output text)
 [ "$code" = 0 ] || { echo "la migración terminó con $code; revisa los logs de la tarea $task" >&2; exit 1; }"#;
 
-const ROLLBACK: &str = r#"previous=$(aws ecs describe-task-definition --task-definition "$current" --include TAGS \
-  --query "tags[?key=='vali:previous'] | [0].value" --output text)
+/// Si ECS ya revirtió un despliegue fallido, volver «a la anterior» sería retroceder dos versiones.
+const ROLLBACK: &str = r#"previous=$(tag "$current" vali:previous)
 case "$previous" in
   arn:*) ;;
   *) echo "$current no tiene una revisión anterior conocida (etiqueta vali:previous)" >&2; exit 1 ;;
 esac
+family=${current##*/}
+revisions=$(aws ecs list-task-definitions --family-prefix "${family%:*}" --sort DESC --max-items 1 \
+  --query 'taskDefinitionArns[0]' --output text)
+newest=$(printf '%s\n' "$revisions" | head -n 1)
+if [ "$newest" != "$current" ]; then
+  newest_previous=$(tag "$newest" vali:previous)
+  newest_healthy=$(tag "$newest" vali:healthy)
+  if [ "$newest_previous" = "$current" ] && [ "$newest_healthy" != true ]; then
+    echo "el último despliegue ($newest) no se completó y el servicio ya está en la versión de antes" >&2
+    exit 1
+  fi
+fi
 echo "antes: $current"
 echo "ahora: $previous"
 activate "$previous""#;

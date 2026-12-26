@@ -15,11 +15,16 @@ fn refuse(message: &str) -> Exit {
     Exit::Refused
 }
 
+/// Dice sobre qué cuenta, clúster y servicio se escribe.
+pub fn committed_spec(location: &Location) -> Result<(), Exit> {
+    if spec_is_committed(location) {
+        return Ok(());
+    }
+    Err(refuse("El spec tiene cambios sin commit; no se toca ningún ambiente con él."))
+}
+
 /// Solo se despliega lo que ya está en la rama del ambiente en el remoto.
 pub fn deployable_commit(location: &Location, environment: &Environment) -> Result<String, Exit> {
-    if !spec_is_committed(location) {
-        return Err(refuse("El spec tiene cambios sin commit; no se despliega con él."));
-    }
     let branch = &environment.branch;
     let fetched = git(&location.repo, &["fetch", "-q", "origin", branch]);
     let remote = fetched.and_then(|_| git(&location.repo, &["rev-parse", "FETCH_HEAD"]));

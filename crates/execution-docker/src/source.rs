@@ -65,7 +65,7 @@ impl<'a> Snapshot<'a> {
         };
         on_index(&["read-tree", "HEAD"])?;
         // Los secretos locales no viajan aunque alguien olvidara ignorarlos
-        on_index(&["add", "-A", "--", ":/", ":(top,exclude).vali-pipeline/secrets.*"])?;
+        on_index(&["add", "-A", "--", ":/", ":(top,exclude,glob)**/.vali-pipeline/secrets.*"])?;
         let tree = on_index(&["write-tree"])?;
         let identity = ["-c", "user.name=vali-pipeline", "-c", "user.email=vali-pipeline@localhost"];
         let commit = ["commit-tree", &tree, "-p", "HEAD", "-m", "cambios sin commit"];

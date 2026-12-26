@@ -66,6 +66,11 @@ fn exposure(spec: &PipelineSpec, stage: &Stage, out: &mut Vec<Finding>) {
         let message = format!("'{}': `mode: report` solo vale para comprobaciones sin acceso", stage.name);
         out.push(Finding::error(Rule::V17, message));
     }
+    // Tras un escaneo o una migración fallidos no se sigue escribiendo
+    if !stage.fail_fast && stage.access != Access::None {
+        let message = format!("'{}': `failFast: false` solo vale para comprobaciones sin acceso", stage.name);
+        out.push(Finding::error(Rule::V17, message));
+    }
     if stage.access != Access::Deploy {
         return;
     }
