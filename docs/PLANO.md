@@ -248,7 +248,7 @@ Cada una se cierra al cumplir su criterio, no por fecha.
 
 ### Prueba de la 0.5
 
-**Estado (26 dic 2026):** el caso sin internet pasa contra un servidor local en un contenedor (`pruebas/probar-vps.sh`). Faltan la instancia Linux real y el caso con registro privado.
+**Estado (26 dic 2026):** `pruebas/probar-vps.sh` pasa contra un servidor local en un contenedor y contra una instancia Ubuntu real (`VPS=aws`), sin salida a internet y con registro privado (ECR). Falta comprobar el acceso por VPN desde el contenedor (`requiresVpn`).
 
 Se levanta una instancia Linux con Docker y Compose, desechable, y se prueban los dos casos. El primero es el que hoy hace falta resolver.
 
