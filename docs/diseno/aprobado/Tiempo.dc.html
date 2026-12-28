@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Línea de tiempo de la corrida</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&amp;family=Source+Sans+3:wght@400;500;600&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap">
+<style>body{margin:0}a{color:#0b6e69}a:hover{color:#08514d}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px; padding: 32px 48px; background: #fbfaf6; color: #20261f; font-family: 'Source Sans 3', system-ui, sans-serif; font-size: 15px; overflow: hidden">
+
+<header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="color: #6c7268">demo-api · main · 4f2c9ae · «valida notas repetidas»</span>
+<h1 style="margin: 0; font-family: 'Source Serif 4', Georgia, serif; font-size: 34px; font-weight: 600">Corrida 14, en marcha</h1>
+</div>
+<div style="display: flex; align-items: center; gap: 24px">
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span style="font-family: 'Source Code Pro', monospace; font-size: 26px; font-weight: 500">2:11</span><span style="color: #6c7268">la anterior tardó 3:16</span></div>
+<button style="padding: 12px 22px; border: 1.5px solid #20261f; border-radius: 999px; background: transparent; color: #20261f; font: inherit; font-weight: 600">Cancelar</button>
+</div>
+</header>
+
+<section style="display: flex; flex-direction: column; gap: 10px; padding: 20px 24px; border: 1px solid #e3e0d6; border-radius: 16px; background: #ffffff">
+<div style="display: grid; grid-template-columns: 180px minmax(0, 1fr) 70px; gap: 16px; color: #6c7268; font-size: 13px">
+<span>Stage</span>
+<div style="display: flex; justify-content: space-between"><span>0:00</span><span>0:45</span><span>1:30</span><span>2:15</span><span>3:00</span></div>
+<span></span>
+</div>
+<div style="display: grid; grid-template-columns: 180px minmax(0, 1fr) 70px; gap: 16px; align-items: center">
+<span style="font-weight: 600">revision-estatica</span><div style="height: 22px; border-radius: 6px; background: #f1efe7"><div style="width: 32%; height: 22px; border-radius: 6px; background: #2f8f5b"></div></div><span style="text-align: right">0:58</span>
+</div>
+<div style="display: grid; grid-template-columns: 180px minmax(0, 1fr) 70px; gap: 16px; align-items: center">
+<span style="font-weight: 600">calidad</span><div style="height: 22px; border-radius: 6px; background: #f1efe7"><div style="width: 49%; height: 22px; border-radius: 6px; background: #2f8f5b"></div></div><span style="text-align: right">1:29</span>
+</div>
+<div style="display: grid; grid-template-columns: 180px minmax(0, 1fr) 70px; gap: 16px; align-items: center">
+<span style="font-weight: 600">integracion</span><div style="height: 22px; border-radius: 6px; background: #f1efe7"><div style="margin-left: 49%; width: 23%; height: 22px; border-radius: 6px; background: #d08a1c"></div></div><span style="text-align: right">0:42</span>
+</div>
+<div style="display: grid; grid-template-columns: 180px minmax(0, 1fr) 70px; gap: 16px; align-items: center">
+<span style="font-weight: 600">imagen</span><div style="height: 22px; border-radius: 6px; background: #f1efe7"><div style="margin-left: 49%; width: 23%; height: 22px; border-radius: 6px; background: #d08a1c"></div></div><span style="text-align: right">0:42</span>
+</div>
+<div style="display: grid; grid-template-columns: 180px minmax(0, 1fr) 70px; gap: 16px; align-items: center; color: #6c7268">
+<span>publicar</span><div style="height: 22px; border-radius: 6px; background: #f1efe7"><div style="margin-left: 76%; width: 9%; height: 22px; box-sizing: border-box; border-radius: 6px; border: 1.5px dashed #a9a594"></div></div><span style="text-align: right">~0:18</span>
+</div>
+<div style="display: grid; grid-template-columns: 180px minmax(0, 1fr) 70px; gap: 16px; align-items: center; color: #6c7268">
+<span>desplegar</span><div style="height: 22px; border-radius: 6px; background: #f1efe7"><div style="margin-left: 85%; width: 13%; height: 22px; box-sizing: border-box; border-radius: 6px; border: 1.5px dashed #a9a594"></div></div><span style="text-align: right">~0:24</span>
+</div>
+</section>
+
+<section style="display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; flex-grow: 1; min-height: 0">
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 18px 22px; border-radius: 16px; background: #1f251e; color: #dfe5d8; font-family: 'Source Code Pro', monospace; font-size: 12.5px; line-height: 1.7">
+<span style="color: #93a08b">integracion · Tests de integración</span>
+<span>&gt; node --test test/integration.test.js</span>
+<span>✔ crea una nota y la devuelve (38.2 ms)</span>
+<span>✔ lista las notas en orden (12.7 ms)</span>
+<span style="color: #f0bd5c">… rechaza una nota repetida</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; border: 1px solid #e3e0d6; border-radius: 16px; background: #ffffff">
+<span style="font-family: 'Source Serif 4', Georgia, serif; font-size: 19px; font-weight: 600">Qué pasará al terminar</span>
+<span>Si todo sale bien, la imagen <span style="font-family: 'Source Code Pro', monospace; font-size: 13px">sha-4f2c9ae</span> se publica y reemplaza a la de <strong>dev</strong> en AWS.</span>
+<div style="display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid #e3e0d6"><span style="color: #6c7268">Hoy en dev</span><span style="font-family: 'Source Code Pro', monospace; font-size: 13px">sha-91be04d</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #6c7268">Se puede volver atrás</span><span>Sí</span></div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

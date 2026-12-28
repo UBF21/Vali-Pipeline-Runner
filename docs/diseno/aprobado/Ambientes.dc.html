@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dónde está cada cambio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased}a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;cursor:pointer;transition:transform .12s cubic-bezier(.23,1,.32,1),background-color .15s ease-out}
+button:active{transform:scale(.96)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #2f4f7f;outline-offset:2px}
+input{font:inherit}
+.fila{background:transparent;transition:background-color .15s ease-out}
+@media (hover:hover) and (pointer:fine){.fila:hover{background:#eef0f3}}
+@keyframes onda{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.9);opacity:0}}
+@keyframes fluir{to{stroke-dashoffset:-40}}
+@keyframes tiende{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes brota{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
+@keyframes abanico{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}
+@keyframes llegan{0%{transform:translateX(-56px);opacity:0}30%{opacity:1}100%{transform:translateX(0);opacity:0}}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 1440px; height: 900px; box-sizing: border-box; display: flex; flex-direction: column; background: #fbfbfc; color: #1f2328; font-family: Geist, system-ui, sans-serif; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; overflow: hidden">
+
+<header style="flex: none; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 48px">
+<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke-width="4" stroke-linecap="round"><path d="M5 7 L16 25" stroke="#4a6f8a"></path><path d="M27 7 L16 25" stroke="#8b93a7"></path><circle cx="16" cy="25" r="4" fill="#1f2328"></circle></svg>
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; font-weight: 800">vali</span><span style="color: #8b8c96">/</span><span style="font-weight: 600">demo-api</span>
+<nav style="display: flex; gap: 28px; margin-left: auto; font-weight: 500">
+<a href="Corrida.dc.html" style="padding: 10px 0; color: #5d5e69">Pipeline</a>
+<a href="Historial.dc.html" style="padding: 10px 0; color: #5d5e69">Historial</a>
+<a href="Ambientes.dc.html" style="padding: 10px 0; border-bottom: 3px solid #1f2328">Ambientes</a>
+</nav>
+</header>
+
+<div style="flex: none; display: flex; align-items: flex-end; justify-content: space-between; padding: 8px 48px 0">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 44px; line-height: 48px; font-weight: 800; letter-spacing: -0.02em">Dónde está cada cambio</h1>
+<span style="color: #5d5e69; font-size: 16px">{{ headline }}</span>
+</div>
+<div style="display: flex; align-items: center; gap: 16px">
+<sc-if value="{{ needsName }}" hint-placeholder-val="{{ false }}"><label style="display: flex; flex-direction: column; font-size: 12px; font-weight: 600; color: #544c70">Escribe prod para confirmar<input value="{{ typed }}" onChange="{{ type }}" style="width: 200px; min-height: 36px; box-sizing: border-box; padding: 0 12px; border: 2px solid #6b6288; border-radius: 10px; background: #ffffff"></label></sc-if>
+<button onClick="{{ send }}" style="display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 28px; border: 0; border-radius: 999px; background: {{ go.bg }}; color: {{ go.fg }}; font-size: 16px; font-weight: 700; box-shadow: {{ go.shadow }}">{{ go.label }}<svg width="20" height="14" viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7 H17 M12 2 L17 7 L12 12"></path></svg></button>
+</div>
+</div>
+
+<section style="flex: none; position: relative; height: 416px">
+<div style="position: absolute; left: 0; top: 0; width: 1440px; height: 448px; transform-origin: left; animation: tiende .3s cubic-bezier(.23,1,.32,1) both">
+<svg width="1440" height="448" viewBox="0 0 1440 448" fill="none" stroke-linecap="round">
+<path d="M 40 232 H 420" stroke="#d8dce2" stroke-width="16"></path>
+<path d="M 420 232 H 800" stroke="#4a6f8a" stroke-width="16"></path>
+<path d="M 800 232 H 1180" stroke="#a8793a" stroke-width="16"></path>
+<path d="M 1180 232 H 1400" stroke="#6b6288" stroke-width="16"></path>
+<path d="M 40 232 H 420" stroke="#ffffff" stroke-width="4" stroke-dasharray="2 18" style="animation: fluir 1.4s linear infinite"></path>
+</svg>
+</div>
+
+<sc-for list="{{ stations }}" as="s" hint-placeholder-count="3">
+<div style="position: absolute; left: {{ s.left }}; top: 188px; width: 88px; height: 88px; animation: brota .25s cubic-bezier(.23,1,.32,1) {{ s.delay }} both">
+<sc-if value="{{ s.on }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 0; top: 0; width: 88px; height: 88px; border-radius: 50%; background: {{ s.color }}; animation: onda 1.8s ease-out infinite"></span></sc-if>
+<button onClick="{{ s.pick }}" aria-label="{{ s.name }}" style="position: absolute; left: 0; top: 0; width: 88px; height: 88px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 9px solid {{ s.color }}; border-radius: 50%; background: {{ s.fill }}; color: {{ s.ink }}; box-shadow: 0 10px 24px rgba(20,21,26,.16)">
+<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{ s.icon }}"></path></svg>
+</button>
+</div>
+<div style="position: absolute; left: {{ s.labelLeft }}; top: 292px; width: 260px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; animation: entra .25s ease-out {{ s.delay }} both">
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 36px; line-height: 40px; font-weight: 800; color: {{ s.color }}">{{ s.name }}</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="padding: 2px 10px; border-radius: 999px; background: #1f2328; color: #ffffff; font-family: 'Geist Mono', monospace; font-size: 12px">{{ s.version }}</span><span style="color: #5d5e69; font-size: 12px">{{ s.ago }}</span></span>
+<span style="color: #5d5e69; font-size: 13px">{{ s.where }}</span>
+<span style="display: flex; align-items: center; gap: 8px; color: #3f6b52; font-size: 13px; font-weight: 600"><span style="position: relative; width: 8px; height: 8px"><span style="position: absolute; left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: #4f7d62; animation: onda 2.2s ease-out infinite"></span><span style="position: absolute; left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: #4f7d62"></span></span>{{ s.health }}</span>
+</div>
+</sc-for>
+
+<sc-for list="{{ commits }}" as="c" hint-placeholder-count="6">
+<div style="position: absolute; left: 0; top: 0; width: 0; height: 0; transform: translateX({{ c.x }}); transition: transform .5s cubic-bezier(.77,0,.18,1)">
+<span style="position: absolute; left: -1px; top: {{ c.stemTop }}; width: 2px; height: {{ c.stemHeight }}; background: {{ c.stem }}"></span>
+<div style="position: absolute; left: -76px; top: {{ c.labelTop }}; width: 152px; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 17px; animation: entra .25s ease-out {{ c.delay }} both">
+<span style="font-size: 13px; font-weight: {{ c.weight }}; color: {{ c.text }}; text-wrap: balance">{{ c.title }}</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #6b6c78">{{ c.sha }}</span>
+</div>
+<button onClick="{{ c.pick }}" onMouseEnter="{{ c.pick }}" aria-label="{{ c.title }}" style="position: absolute; left: -22px; top: 210px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent"><span style="width: {{ c.size }}; height: {{ c.size }}; box-sizing: border-box; border: 6px solid {{ c.ring }}; border-radius: 50%; background: #ffffff; box-shadow: {{ c.halo }}"></span></button>
+</div>
+</sc-for>
+</section>
+
+<section style="flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid #e3e6ea">
+<div style="flex: none; display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 16px; padding: 14px 48px 10px; border-bottom: 1px solid #e3e6ea; background: #ffffff">
+<div style="display: flex; flex-direction: column">
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; line-height: 26px; font-weight: 800">El trayecto</span>
+<span style="color: #5d5e69; font-size: 12px">{{ tripNote }}</span>
+<span style="display: flex; gap: 4px; margin-top: 4px" title="Solo en el prototipo"><sc-for list="{{ lengths }}" as="z" hint-placeholder-count="3"><button onClick="{{ z.pick }}" style="min-height: 26px; white-space: nowrap; padding: 0 7px; border: 1px solid {{ z.line }}; border-radius: 999px; background: #ffffff; color: #1f2328; font-size: 12px; font-weight: {{ z.weight }}">{{ z.name }}</button></sc-for></span>
+<sc-if value="{{ long }}" hint-placeholder-val="{{ false }}"><button onClick="{{ toggleAll }}" aria-expanded="{{ showAll }}" style="align-self: flex-start; min-height: 28px; margin-top: 2px; padding: 0; border: 0; background: transparent; color: #3a5a72; font-weight: 600; font-size: 12px; text-decoration: underline">{{ allLabel }}</button></sc-if>
+</div>
+<div style="display: flex">
+<sc-for list="{{ steps }}" as="st" hint-placeholder-count="5">
+<div onMouseEnter="{{ st.over }}" onMouseLeave="{{ st.out }}" onClick="{{ st.tap }}" tabIndex="{{ st.tab }}" style="position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; cursor: {{ st.cursor }}">
+<sc-if value="{{ st.open }}" hint-placeholder-val="{{ false }}">
+<div role="tooltip" style="position: absolute; bottom: 100%; left: {{ st.popLeft }}; right: {{ st.popRight }}; z-index: 5; width: 270px; padding-bottom: 10px; text-align: left; animation: entra .18s cubic-bezier(.23,1,.32,1) both">
+<div style="max-height: 372px; overflow: auto; scrollbar-width: thin; scrollbar-color: #b7c7d4 transparent; padding: 10px 14px; border: 1px solid #dfe3e8; border-radius: 12px; background: #ffffff; box-shadow: 0 16px 36px rgba(31,35,40,.20)">
+<div style="display: flex; justify-content: space-between; padding-bottom: 6px; font-weight: 700"><span>{{ st.name }}</span><span style="font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500; color: #6b6c78">{{ st.took }}</span></div>
+<sc-for list="{{ st.items }}" as="it" hint-placeholder-count="4">
+<div style="position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; height: 28px">
+<span style="position: relative; height: 28px"><span style="position: absolute; left: 6px; top: 0; bottom: 0; width: 4px; background: #e6e8ec"></span><span style="position: absolute; left: 1px; top: 7px; width: 14px; height: 14px; box-sizing: border-box; border: 4px solid {{ it.ring }}; border-radius: 50%; background: {{ it.fill }}"></span></span>
+<span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px">{{ it.name }}</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #6b6c78">{{ it.took }}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<div style="position: relative; width: 100%; height: 36px">
+<span style="position: absolute; left: 0; right: 50%; top: 15px; height: 6px; background: {{ st.before }}"></span>
+<span style="position: absolute; left: 50%; right: 0; top: 15px; height: 6px; background: {{ st.after }}"></span>
+<sc-if value="{{ st.busy }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 50%; top: 0; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; background: {{ st.ring }}; animation: onda 1s ease-out infinite"></span></sc-if>
+<sc-if value="{{ st.group }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 50%; top: 14px; width: 8px; height: 8px; margin-left: -22px; border-radius: 50%; background: #8b929c; animation: llegan 1.8s linear 0s infinite; opacity: 0"></span><span style="position: absolute; left: 50%; top: 14px; width: 8px; height: 8px; margin-left: -22px; border-radius: 50%; background: #8b929c; animation: llegan 1.8s linear .6s infinite; opacity: 0"></span><span style="position: absolute; left: 50%; top: 14px; width: 8px; height: 8px; margin-left: -22px; border-radius: 50%; background: #8b929c; animation: llegan 1.8s linear 1.2s infinite; opacity: 0"></span><span style="position: absolute; left: 50%; top: 0; width: 36px; height: 36px; margin-left: -6px; opacity: 0.35; animation: abanico 2.4s ease-in-out .3s infinite"><span style="display: block; width: 36px; height: 36px; box-sizing: border-box; border: 4px solid {{ st.ring }}; border-radius: 50%; background: #ffffff"></span></span><span style="position: absolute; left: 50%; top: 0; width: 36px; height: 36px; margin-left: -12px; opacity: 0.65; animation: abanico 2.4s ease-in-out .15s infinite"><span style="display: block; width: 36px; height: 36px; box-sizing: border-box; border: 4px solid {{ st.ring }}; border-radius: 50%; background: #ffffff"></span></span></sc-if>
+<span style="position: absolute; left: 50%; top: 0; width: 36px; height: 36px; margin-left: -18px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 4px solid {{ st.ring }}; border-radius: 50%; background: {{ st.fill }}; color: {{ st.glyph }}; transition: background-color .25s ease-out"><sc-if value="{{ st.icon }}" hint-placeholder-val="{{ true }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ st.icon }}"></path></svg></sc-if><sc-if value="{{ st.count }}" hint-placeholder-val="{{ false }}"><span style="font-weight: 700; font-size: 13px">{{ st.count }}</span></sc-if></span>
+</div>
+<span style="max-width: 100%; margin-top: 4px; padding: 0 4px; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: {{ st.weight }}; color: {{ st.text }}" title="{{ st.name }}">{{ st.name }}</span>
+<span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #6b6c78">{{ st.took }}</span>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr)">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 12px 32px 12px 36px; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 10px; padding: 0 12px"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; font-weight: 800">{{ moveTitle }}</span><span style="color: #5d5e69; font-size: 12px">{{ moveNote }}</span></div>
+<sc-for list="{{ moving }}" as="m" hint-placeholder-count="2">
+<button onClick="{{ m.pick }}" class="fila" style="display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 60px 72px; align-items: center; gap: 14px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 10px; text-align: left; color: #1f2328">
+<span style="display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: {{ m.avatar }}; color: #fff; font-size: 12px; font-weight: 700">{{ m.who }}</span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">{{ m.title }}</span><span style="display: flex; gap: 14px; color: #5d5e69; font-size: 12px"><span>{{ m.author }}</span><span>{{ m.when }}</span><span>{{ m.files }}</span></span></span>
+<span style="padding: 2px 10px; border-radius: 999px; background: {{ m.badgeBg }}; color: #7d5a28; font-size: 12px; font-weight: 600">{{ m.badge }}</span>
+<span style="display: flex; gap: 2px; justify-content: flex-end"><sc-for list="{{ m.blocks }}" as="k" hint-placeholder-count="5"><span style="width: 9px; height: 9px; border-radius: 2px; background: {{ k }}"></span></sc-for></span>
+<span style="justify-self: end; padding: 2px 8px; border: 1px solid #dfe3e8; border-radius: 6px; background: #ffffff; font-family: 'Geist Mono', monospace; font-size: 12px">{{ m.sha }}</span>
+</button>
+</sc-for>
+<sc-if value="{{ nothing }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px 12px; color: #5d5e69">No hay cambios esperando. Elige otro ambiente en el mapa.</div></sc-if>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 48px 12px 32px; border-left: 1px solid #e3e6ea">
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; font-weight: 800">Marcha atrás</span>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); align-items: center; gap: 8px">
+<span style="display: flex; flex-direction: column"><span style="color: #5d5e69; font-size: 12px">Ahora</span><span style="font-family: 'Geist Mono', monospace; font-weight: 500">{{ back.current }}</span></span>
+<svg width="28" height="14" viewBox="0 0 28 14" fill="none" stroke="#a8504a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 7 H3 M8 2 L3 7 L8 12"></path></svg>
+<span style="display: flex; flex-direction: column"><span style="color: #5d5e69; font-size: 12px">Volverías a</span><span style="font-family: 'Geist Mono', monospace; font-weight: 500; color: #8e3f3a">{{ back.previous }}</span></span>
+</div>
+<button onPointerDown="{{ back.hold }}" onPointerUp="{{ back.release }}" onPointerLeave="{{ back.release }}" onKeyDown="{{ back.key }}" style="position: relative; overflow: hidden; min-height: 44px; border: 2px solid #a8504a; border-radius: 999px; background: #ffffff; color: #a8504a; font-weight: 700; touch-action: none">
+<span style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #a8504a; transform: scaleX({{ back.fill }}); transform-origin: left; transition: transform {{ back.speed }} linear"></span>
+<span style="position: relative; color: {{ back.ink }}">{{ back.label }}</span>
+</button>
+<span style="color: #6b6c78; font-size: 12px">Sin reconstruir nada. Las migraciones no se deshacen.</span>
+</div>
+</div>
+</section>
+
+<sc-if value="{{ showAll }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 48px; right: 48px; bottom: 300px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 24px; max-height: 260px; overflow: auto; padding: 16px 20px; border: 1px solid #dfe3e8; border-radius: 12px; background: #ffffff; box-shadow: 0 18px 40px rgba(31,35,40,.18); animation: entra .2s ease-out both">
+<sc-for list="{{ all }}" as="a" hint-placeholder-count="16"><span style="display: flex; align-items: center; gap: 10px; min-height: 30px; min-width: 0"><span style="flex: none; width: 14px; height: 14px; box-sizing: border-box; border: 4px solid {{ a.ring }}; border-radius: 50%; background: {{ a.fill }}"></span><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: {{ a.weight }}">{{ a.name }}</span><span style="margin-left: auto; font-family: 'Geist Mono', monospace; font-size: 12px; color: #6b6c78">{{ a.took }}</span></span></sc-for>
+</div>
+</sc-if>
+
+
+
+<sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: absolute; left: 560px; top: 76px; display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 999px; background: #1f2328; color: #ffffff; font-weight: 600; box-shadow: 0 14px 30px rgba(20,21,26,.28); animation: entra .25s cubic-bezier(.23,1,.32,1) both"><span style="width: 10px; height: 10px; border-radius: 50%; background: #8fbc9a"></span>{{ toast }}</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = { selected: 'dev', typed: '', step: -1, arrived: {}, focus: '4f2c9ae', holding: false, versions: {}, toast: '', length: 5, showAll: false, hover: null };
+  componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.held); clearTimeout(this.hide); }
+  say(text) { clearTimeout(this.hide); this.setState({ toast: text }); this.hide = setTimeout(() => this.setState({ toast: '' }), 3200); }
+  renderVals() {
+    const cloud = 'M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z';
+    const server = 'M4 5h16v5H4z M4 14h16v5H4z M7.5 7.5h.01 M7.5 16.5h.01';
+    const shield = 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z M9 12l2 2 4-4';
+    const envs = [
+      { name: 'dev', x: 420, color: '#4a6f8a', icon: cloud, where: 'AWS ECS en us-east-1', version: 'sha-91be04d', previous: 'sha-7a10c3f', ago: 'hace 2 h', health: '2 de 2 tareas sanas' },
+      { name: 'oficina', x: 800, color: '#a8793a', icon: server, where: 'VPS sin salida a internet', version: 'sha-7a10c3f', previous: 'sha-22e9b01', ago: 'ayer', health: 'contenedor arriba' },
+      { name: 'prod', x: 1180, color: '#6b6288', icon: shield, where: 'AWS ECS, protegido', version: 'sha-22e9b01', previous: 'sha-c04f7aa', ago: 'hace 6 días', health: '4 de 4 tareas sanas' }
+    ].map((e) => ({ ...e, ...(this.state.versions[e.name] || {}) }));
+    const A = 'linear-gradient(135deg,#767c8a,#6b6288)', J = 'linear-gradient(135deg,#5b7891,#525b6e)', L = 'linear-gradient(135deg,#5f7d70,#3a5a72)';
+    // at: hasta qué estación llegó el cambio (0 solo main, 1 dev, 2 oficina, 3 prod)
+    const base = [
+      { sha: '4f2c9ae', title: 'valida notas repetidas', who: 'AR', avatar: A, at: 0, add: 48, del: 6, note: 'Ana Ruiz, hace 12 min. 3 archivos.' },
+      { sha: 'b81e0d2', title: 'reconecta a Postgres', who: 'JM', avatar: J, at: 0, add: 12, del: 9, note: 'Juan Mora, hace 3 h. 1 archivo.' },
+      { sha: '91be04d', title: 'ruta de salud', who: 'LP', avatar: L, at: 1, add: 18, del: 2, note: 'Lía Paz, hace 4 días. 2 archivos.' },
+      { sha: '7c4aa19', title: 'índice único', who: 'LP', avatar: L, at: 1, add: 21, del: 0, note: 'Lía Paz, ayer. Incluye una migración.' },
+      { sha: '7a10c3f', title: 'notas en Postgres', who: 'AR', avatar: A, at: 2, add: 90, del: 31, note: 'Ana Ruiz, hace 6 días. 7 archivos.' },
+      { sha: '2aa7c51', title: 'imagen base nueva', who: 'JM', avatar: J, at: 2, add: 4, del: 4, note: 'Juan Mora, hace 2 días. 1 archivo.' }
+    ];
+    const target = envs.findIndex((e) => e.name === this.state.selected) + 1;
+    const found = envs[target - 1];
+    const reach = base.map((c) => this.state.arrived[c.sha] ?? c.at);
+    const pending = base.filter((c, i) => reach[i] === target - 1);
+    const slots = [[130, 290], [540, 680], [920, 1060], [1270, 1360]];
+    const counts = [0, 0, 0, 0];
+    const commits = base.map((c, i) => {
+      const at = reach[i];
+      const k = counts[at]++;
+      const waiting = at === target - 1, on = this.state.focus === c.sha;
+      const high = k % 2 === 1;
+      const spread = k < 2 ? slots[at][0] + k * (slots[at][1] - slots[at][0]) : slots[at][0] + (k - 1) * 70;
+      return { ...c, x: spread + 'px', delay: (300 + i * 60) + 'ms', labelTop: high ? '62px' : '132px', stemTop: high ? '102px' : '172px', stemHeight: high ? '118px' : '48px',
+        stem: on ? (waiting ? found.color : '#8b929c') : '#d8dce2', ring: waiting ? found.color : ['#b4bac3', '#4a6f8a', '#a8793a', '#6b6288'][at], size: on ? '34px' : '28px',
+        halo: on ? '0 0 0 6px ' + (waiting ? found.color : '#8b929c') + '33' : 'none', weight: waiting || on ? 700 : 500, text: waiting || on ? '#1f2328' : '#6b6c78', pick: () => this.setState({ focus: c.sha }) };
+    });
+    const at = this.state.step;
+    const ICON = { publish: 'M12 16V4 M7 9l5-5 5 5 M5 20h14', infra: 'M12 3l9 5-9 5-9-5z M3 13l9 5 9-5', db: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6', on: 'M12 3v9 M7 6.5a8 8 0 1 0 10 0', pulse: 'M3 12h4l3-7 4 14 3-7h4', done: 'M5 12.5 L10 17.5 L19 7.5' };
+    const P = (name, kind, secs) => ({ name, kind, secs });
+    const services = ['api', 'worker', 'pagos', 'reportes'];
+    const many = (n) => [
+      ...services.slice(0, n).map((s) => P('Publicar ' + s, 'publish', 14)), P('Aplicar infraestructura', 'infra', 22),
+      P('Migrar el esquema', 'db', 6), P('Migrar los datos', 'db', 31), ...services.slice(0, n).map((s) => P('Activar ' + s, 'on', 48)),
+      ...services.slice(0, n).map((s) => P('Prueba de ' + s, 'pulse', 2))
+    ];
+    const plans = {
+      5: [P('Publicar la imagen', 'publish', 14), P('Aplicar infraestructura', 'infra', 22), P('Correr migraciones', 'db', 6), P('Activar la versión', 'on', 48), P('Prueba de humo', 'pulse', 2)],
+      9: many(2), 15: many(4)
+    };
+    const plan = plans[this.state.length];
+    const names = plan.map((p) => p.name);
+    const activateAt = plan.map((p) => p.kind).lastIndexOf('on') + 1;
+    const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    const look = (p, i) => {
+      const done = at > i, busy = at === i;
+      return { name: p.name, busy, done, icon: ICON[p.kind], count: '', took: done ? p.secs + ' s' : busy ? 'ahora' : '~' + p.secs + ' s',
+        ring: done || busy ? found.color : '#cfd3d9', fill: done ? found.color : '#ffffff', glyph: done ? '#ffffff' : busy ? found.color : '#6b727c',
+        weight: busy ? 700 : 500, text: done || busy ? '#1f2328' : '#5d5e69' };
+    };
+    const all = plan.map(look);
+    // Nunca más de siete posiciones: lo de antes y lo de después se agrupa alrededor del paso actual
+    let track = all;
+    if (all.length > 7) {
+      const current = Math.max(0, Math.min(at, all.length - 1));
+      let start = Math.max(0, Math.min(current - 1, all.length - 5));
+      if (start === 1) start = 0;
+      const end = Math.min(all.length, start + 5);
+      const sum = (a, b) => clock(plan.slice(a, b).reduce((t, p) => t + p.secs, 0));
+      track = all.slice(start, end);
+      if (start > 0) track.unshift({ group: true, items: all.slice(0, start), name: start + ' pasos antes', busy: false, done: at >= start, icon: '', count: String(start), took: sum(0, start),
+        ring: at >= start ? found.color : '#cfd3d9', fill: at >= start ? found.color : '#ffffff', glyph: at >= start ? '#ffffff' : '#6b727c', weight: 500, text: '#5d5e69' });
+      if (end < all.length) track.push({ group: true, items: all.slice(end), name: (all.length - end) + ' pasos más', busy: false, done: false, icon: '', count: '+' + (all.length - end), took: '~' + sum(end, all.length),
+        ring: '#cfd3d9', fill: '#ffffff', glyph: '#6b727c', weight: 500, text: '#5d5e69' });
+    }
+    const joined = track.map((s, i) => ({ ...s, before: i === 0 ? 'transparent' : track[i - 1].done ? found.color : '#e6e8ec',
+      after: i === track.length - 1 ? 'transparent' : s.done ? found.color : '#e6e8ec' }));
+    // Las estaciones agrupadas enseñan lo que llevan dentro al pasar el cursor o pulsar
+    const steps = joined.map((s, i) => {
+      const id = i === 0 ? 'antes' : 'despues';
+      const open = !!s.group && this.state.hover === id;
+      return { ...s, open, cursor: s.group ? 'pointer' : 'default', tab: s.group ? 0 : -1,
+        popLeft: id === 'antes' ? '0px' : 'auto', popRight: id === 'antes' ? 'auto' : '0px',
+        over: () => { if (s.group) this.setState({ hover: id }); }, out: () => { if (s.group) this.setState({ hover: null }); },
+        tap: () => { if (s.group) this.setState({ hover: open ? null : id }); } };
+    });
+    const running = at >= 0 && at < names.length;
+    const needsName = found.name === 'prod' && pending.length > 0;
+    const ready = pending.length > 0 && !running && (!needsName || this.state.typed === 'prod');
+    const send = () => {
+      if (!ready) return;
+      const moved = pending.map((c) => c.sha);
+      const newest = 'sha-' + moved[0];
+      this.setState({ step: 0, focus: moved[0] });
+      this.timer = setInterval(() => {
+        const next = this.state.step + 1;
+        const update = { step: next };
+        if (next === activateAt) update.arrived = { ...this.state.arrived, ...Object.fromEntries(moved.map((sha) => [sha, target])) };
+        if (next >= names.length) {
+          clearInterval(this.timer);
+          update.versions = { ...this.state.versions, [found.name]: { version: newest, previous: found.version, ago: 'ahora mismo' } };
+          this.say(found.name + ' ya sirve ' + newest);
+        }
+        this.setState(update);
+      }, 900);
+    };
+    const stations = envs.map((e, i) => {
+      const on = e.name === found.name;
+      return { ...e, on, delay: (250 + i * 150) + 'ms', left: (e.x - 44) + 'px', labelLeft: (e.x - 130) + 'px', fill: on ? e.color : '#ffffff', ink: on ? '#ffffff' : e.color,
+        pick: () => { clearInterval(this.timer); this.setState({ selected: e.name, typed: '', step: -1 }); } };
+    });
+    const release = () => { clearTimeout(this.held); if (this.state.holding) this.setState({ holding: false }); };
+    const rollback = () => {
+      this.setState({ holding: false, versions: { ...this.state.versions, [found.name]: { version: found.previous, previous: found.version, ago: 'ahora mismo' } } });
+      this.say(found.name + ' volvió a ' + found.previous);
+    };
+    const hold = () => { if (running) return; this.setState({ holding: true }); this.held = setTimeout(rollback, 1200); };
+    const n = pending.length;
+    return {
+      stations, commits, steps, send, needsName, typed: this.state.typed, toast: this.state.toast,
+      type: (event) => this.setState({ typed: event.target.value }),
+      headline: n === 0 ? found.name + ' ya tiene todo lo que hay antes en la vía.' : n + (n === 1 ? ' cambio espera' : ' cambios esperan') + ' para llegar a ' + found.name + '.',
+      moveTitle: n === 0 ? 'Nada por mover' : 'Viajan a ' + found.name,
+      moving: pending.map((c) => {
+        const [author, when] = c.note.split('. ')[0].split(', ');
+        const green = Math.round(c.add / (c.add + c.del) * 5);
+        const migration = c.sha === '7c4aa19';
+        return { ...c, author, when, files: c.sha === '4f2c9ae' ? '3 archivos' : c.sha === '7a10c3f' ? '7 archivos' : migration ? '2 archivos' : '1 archivo',
+          badge: migration ? 'migración' : '', badgeBg: migration ? '#f3ece0' : 'transparent',
+          blocks: Array.from({ length: 5 }, (_, i) => i < green ? '#4f7d62' : '#a8504a'), pick: () => this.setState({ focus: c.sha }) };
+      }),
+      nothing: n === 0,
+      moveNote: n === 0 ? '' : n + (n === 1 ? ' commit' : ' commits'),
+      tripNote: at >= names.length ? 'Completado' : running ? 'Paso ' + (at + 1) + ' de ' + names.length : 'Unos ' + clock(plan.reduce((t, p) => t + p.secs, 0)) + ' en total',
+      all, long: all.length > 7, showAll: this.state.showAll, allLabel: this.state.showAll ? 'Cerrar la lista' : 'Ver los ' + all.length + ' pasos',
+      toggleAll: () => this.setState({ showAll: !this.state.showAll }),
+      lengths: [[5, '5 pasos'], [9, '9 pasos'], [15, '15 pasos']].map(([v, name]) => ({ name, line: v === this.state.length ? '#1f2328' : '#dfe3e8', weight: v === this.state.length ? 700 : 500,
+        pick: () => { clearInterval(this.timer); this.setState({ length: v, step: -1, showAll: false }); } })),
+      back: { current: found.version, previous: found.previous, hold, release, fill: this.state.holding ? 1 : 0, speed: this.state.holding ? '1.2s' : '.15s',
+        label: this.state.holding ? 'Sigue pulsando…' : 'Mantén pulsado para volver', ink: this.state.holding ? '#1f2328' : '#a8504a',
+        key: (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !running) rollback(); } },
+      go: { label: running ? 'En camino…' : n === 0 ? found.name + ' está al día' : 'Llevar a ' + found.name, bg: ready ? '#1f2328' : '#e3e6ea', fg: ready ? '#ffffff' : '#5d5e69', shadow: ready ? '0 10px 22px rgba(20,21,26,.22)' : 'none' }
+    };
+  }
+}
+</script>
+</body>
+</html>

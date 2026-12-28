@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estados de una corrida</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer;transition:transform .12s cubic-bezier(.23,1,.32,1),background-color .15s ease-out}
+button:active{transform:scale(.97)}
+button:focus-visible{outline:2px solid #2f4f7f;outline-offset:2px}
+@keyframes onda{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.8);opacity:0}}
+@keyframes estalla{0%{transform:scale(.9);opacity:.7}100%{transform:scale(2.1);opacity:0}}
+@keyframes brota{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.15);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes tiembla{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+@keyframes cae{0%{transform:translateY(-14px);opacity:0}60%{transform:translateY(0) rotate(-9deg);opacity:1}80%{transform:rotate(6deg)}100%{transform:none}}
+@keyframes barre{from{transform:rotate(-360deg)}to{transform:rotate(0)}}
+@keyframes gira{to{transform:rotate(360deg)}}
+@keyframes dibuja{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes fluye{to{stroke-dashoffset:-36}}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes parpadea{0%,80%,100%{opacity:.25}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; display: flex; flex-direction: column; background: #fbfbfc; color: #1f2328; font-family: Geist, system-ui, sans-serif; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; overflow: hidden">
+
+<div style="flex: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 48px 0">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 36px; line-height: 40px; font-weight: 800; letter-spacing: -0.02em">valida notas repetidas</h1>
+<div role="status" style="display: flex; align-items: center; gap: 10px; min-height: 30px">
+<sc-if value="{{ verdict.show }}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 10px; padding: 4px 14px; border-radius: 999px; background: {{ verdict.soft }}; color: {{ verdict.ink }}; font-weight: 700; animation: entra .25s cubic-bezier(.23,1,.32,1) both"><span style="width: 9px; height: 9px; border-radius: 50%; background: {{ verdict.color }}"></span>{{ verdict.text }}</span></sc-if>
+<sc-if value="{{ verdict.running }}" hint-placeholder-val="{{ true }}"><span style="color: #5d5e69">En marcha, {{ elapsed }}</span></sc-if>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+<span style="color: #5d5e69; font-size: 12px">Simular este desenlace (solo en el prototipo)</span>
+<div style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #eef0f3">
+<sc-for list="{{ options }}" as="o" hint-placeholder-count="5"><button onClick="{{ o.pick }}" style="min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: {{ o.bg }}; font-weight: 600; color: #1f2328; box-shadow: {{ o.shadow }}">{{ o.name }}</button></sc-for>
+</div>
+</div>
+</div>
+
+<section style="flex: none; position: relative; height: 420px">
+<svg width="1440" height="420" viewBox="0 0 1440 420" fill="none" stroke-linecap="round" style="position: absolute; left: 0; top: 0" aria-hidden="true">
+<sc-for list="{{ tracks }}" as="t" hint-placeholder-count="9">
+<g><path d="{{ t.d }}" stroke="#e3e6ea" stroke-width="9" stroke-dasharray="{{ t.ghost }}"></path>
+<sc-if value="{{ t.lit }}" hint-placeholder-val="{{ false }}"><path d="{{ t.d }}" pathLength="1" stroke="{{ t.color }}" stroke-width="9" stroke-dasharray="1" style="animation: dibuja .45s cubic-bezier(.23,1,.32,1) both"></path></sc-if>
+<sc-if value="{{ t.flow }}" hint-placeholder-val="{{ false }}"><path d="{{ t.d }}" stroke="#ffffff" stroke-width="3" stroke-dasharray="2 16" style="animation: fluye .9s linear infinite"></path></sc-if></g>
+</sc-for>
+<circle cx="110" cy="200" r="16" fill="#fbfbfc" stroke="#1f2328" stroke-width="7"></circle>
+</svg>
+<span style="position: absolute; left: 80px; top: 226px; width: 60px; text-align: center; font-weight: 700">push</span>
+
+<sc-for list="{{ stations }}" as="s" hint-placeholder-count="6">
+<div style="position: absolute; left: {{ s.left }}; top: {{ s.top }}; width: 56px; height: 56px; opacity: {{ s.opacity }}; transition: opacity .3s ease-out; animation: {{ s.shake }}">
+<sc-if value="{{ s.pulse }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 0; top: 0; width: 56px; height: 56px; border-radius: 50%; background: {{ s.color }}; animation: onda 1.4s ease-out infinite"></span></sc-if>
+<sc-if value="{{ s.burst }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 0; top: 0; width: 56px; height: 56px; box-sizing: border-box; border: 4px solid {{ s.color }}; border-radius: 50%; animation: estalla .6s ease-out both"></span></sc-if>
+<span style="position: absolute; left: 0; top: 0; width: 56px; height: 56px; box-sizing: border-box; border: 6px {{ s.line }} {{ s.color }}; border-radius: 50%; background: {{ s.fill }}; transition: background-color .25s ease-out"></span>
+<span style="position: absolute; left: 16px; top: 16px; width: 24px; height: 24px; color: {{ s.glyph }}">
+<sc-if value="{{ s.isIdle }}" hint-placeholder-val="{{ true }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ s.icon }}"></path></svg></sc-if>
+<sc-if value="{{ s.isQueued }}" hint-placeholder-val="{{ false }}"><span style="display: flex; gap: 3px; align-items: center; height: 24px; justify-content: center"><span style="width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: parpadea 1.2s infinite"></span><span style="width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: parpadea 1.2s .2s infinite"></span><span style="width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: parpadea 1.2s .4s infinite"></span></span></sc-if>
+<sc-if value="{{ s.isRunning }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" style="animation: gira .9s linear infinite"><path d="M12 3 a9 9 0 0 1 9 9"></path></svg></sc-if>
+<sc-if value="{{ s.isPassed }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17.5 L19 7.5" pathLength="1" stroke-dasharray="1" style="animation: dibuja .35s .1s ease-out both"></path></svg></sc-if>
+<sc-if value="{{ s.isWarn }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="animation: cae .55s ease-out both; transform-origin: 50% 0"><path d="M12 4 L21 19 H3 Z M12 10 V13.5 M12 16.4 V16.5"></path></svg></sc-if>
+<sc-if value="{{ s.isFailed }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" style="animation: brota .3s ease-out both"><path d="M7 7 L17 17 M17 7 L7 17"></path></svg></sc-if>
+<sc-if value="{{ s.isTimeout }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 12 V7" style="transform-origin: 12px 12px; animation: barre .8s ease-in-out both"></path><path d="M12 12 H15.5"></path></svg></sc-if>
+<sc-if value="{{ s.isSkipped }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="animation: entra .3s ease-out both"><path d="M5 6 L11 12 L5 18 M13 6 L19 12 L13 18"></path></svg></sc-if>
+<sc-if value="{{ s.isCancelled }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" style="animation: brota .3s ease-out both"><rect x="7" y="7" width="10" height="10" rx="2"></rect></svg></sc-if>
+</span>
+</div>
+<div style="position: absolute; left: {{ s.textLeft }}; top: {{ s.textTop }}; width: 200px; display: flex; flex-direction: column; align-items: {{ s.align }}">
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; font-weight: 800; padding: 0 6px">{{ s.name }}</span>
+<span style="font-size: 12px; font-weight: 600; color: {{ s.stateInk }}; padding: 0 6px">{{ s.label }}</span>
+</div>
+</sc-for>
+</section>
+
+<div style="flex: none; display: flex; justify-content: center; gap: 24px; padding: 4px 48px 16px">
+<sc-for list="{{ legend }}" as="l" hint-placeholder-count="8"><span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #5d5e69"><span style="width: 14px; height: 14px; box-sizing: border-box; border: 3px {{ l.line }} {{ l.color }}; border-radius: 50%; background: {{ l.fill }}"></span>{{ l.name }}</span></sc-for>
+</div>
+
+<section style="flex: 1; min-height: 0; background: #0e0f14; color: #e8e8ee; padding: 16px 48px; font-family: 'Geist Mono', monospace; font-size: 13px; line-height: 24px; overflow: hidden">
+<div style="display: flex; justify-content: space-between; font-family: Geist, sans-serif; color: #9a9ba6; margin-bottom: 8px"><span>Lo que va pasando</span><button onClick="{{ replay }}" style="min-height: 32px; padding: 0 14px; border: 1px solid #2b2d38; border-radius: 999px; background: transparent; color: #e8e8ee">Repetir</button></div>
+<sc-for list="{{ events }}" as="e" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: 56px minmax(0, 1fr); animation: entra .2s ease-out both"><span style="color: #6b6c78">{{ e.at }}</span><span style="color: {{ e.color }}">{{ e.text }}</span></div>
+</sc-for>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = { scenario: 'Falla', tick: 0 };
+  componentDidMount() { this.play(); }
+  componentWillUnmount() { clearInterval(this.timer); }
+  play() {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      if (this.state.tick >= 17) { clearInterval(this.timer); return; }
+      this.setState({ tick: this.state.tick + 1 });
+    }, 750);
+  }
+  restart(scenario) { this.setState({ scenario, tick: 0 }); this.play(); }
+  renderVals() {
+    const names = ['revision-estatica', 'calidad', 'integracion', 'imagen', 'publicar', 'desplegar'];
+    const icons = ['M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z', 'M9 3h6 M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3', 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6', 'M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5', 'M12 16V4 M7 9l5-5 5 5 M5 20h14', 'M12 15l-3-3c1-5 5-8 11-9-1 6-4 10-9 11z M5 19l3-3'];
+    const pos = [[430, 55], [430, 150], [430, 260], [430, 355], [900, 200], [1270, 200]];
+    // Cada stage: en qué paso empieza, en cuál termina y cómo
+    const ok = () => [[1, 4, 'passed'], [1, 6, 'passed'], [4, 9, 'passed'], [6, 11, 'passed'], [11, 13, 'passed'], [13, 16, 'passed']];
+    const plans = {
+      'Todo bien': ok(),
+      'Con avisos': ok().map((p, i) => i === 0 ? [1, 4, 'warn'] : p),
+      'Falla': [[1, 4, 'passed'], [1, 5, 'failed'], [4, 9, 'passed'], [5, 10, 'passed'], [10, 10, 'skipped'], [10, 10, 'skipped']],
+      'Tiempo agotado': [[1, 4, 'passed'], [1, 6, 'passed'], [4, 12, 'timeout'], [6, 11, 'passed'], [12, 12, 'skipped'], [12, 12, 'skipped']],
+      'Cancelada': [[1, 4, 'passed'], [1, 6, 'passed'], [4, 7, 'cancelled'], [6, 7, 'cancelled'], [7, 7, 'cancelled'], [7, 7, 'cancelled']]
+    };
+    const plan = plans[this.state.scenario];
+    const t = this.state.tick;
+    const status = plan.map(([from, to, end]) => t >= to ? end : (end !== 'skipped' && t >= from && from < to) ? 'running' : 'queued');
+    const C = { queued: '#c3c8cf', running: '#4a6f8a', passed: '#3f7a5c', warn: '#a8793a', failed: '#a8504a', timeout: '#6b6288', skipped: '#9aa1ab', cancelled: '#6b727c' };
+    const I = { queued: '#5d5e69', running: '#3a5a72', passed: '#2f5f47', warn: '#7d5a28', failed: '#8e3f3a', timeout: '#544c70', skipped: '#5d5e69', cancelled: '#4b515a' };
+    const L = { running: 'en marcha', passed: 'correcto', warn: 'correcto, con avisos', failed: 'falló', timeout: 'tiempo agotado', skipped: 'omitido', cancelled: 'cancelado' };
+    const done = (s) => s === 'passed' || s === 'warn';
+    const stations = names.map((name, i) => {
+      const s = status[i];
+      const waiting = s === 'queued' && i < 4 && t >= 1;
+      const solid = s === 'passed' || s === 'warn' || s === 'failed' || s === 'timeout' || s === 'cancelled';
+      const [x, y] = pos[i];
+      const right = i < 4;
+      return { name, icon: icons[i], left: (x - 28) + 'px', top: (y - 28) + 'px', color: C[s], fill: solid ? C[s] : '#ffffff', glyph: solid ? '#ffffff' : I[s],
+        line: s === 'skipped' || s === 'queued' ? 'dashed' : 'solid', opacity: 1, pulse: s === 'running', burst: solid && s !== 'cancelled',
+        shake: s === 'failed' ? 'tiembla .45s ease-out' : 'none', isIdle: s === 'queued' && !waiting, isQueued: waiting, isRunning: s === 'running', isPassed: s === 'passed', isWarn: s === 'warn',
+        isFailed: s === 'failed', isTimeout: s === 'timeout', isSkipped: s === 'skipped', isCancelled: s === 'cancelled',
+        label: s === 'queued' ? (waiting ? 'en cola' : 'espera') : L[s], stateInk: I[s],
+        textLeft: (right ? x + 36 : x - 100) + 'px', textTop: (right ? y - 46 : y + 36) + 'px', align: right ? 'flex-start' : 'center' };
+    });
+    const track = (d, s, part) => {
+      const lit = part === 'in' ? s !== 'queued' && s !== 'skipped' : done(s);
+      return { d, lit, color: part === 'in' && s === 'running' ? C.running : C[s], flow: part === 'in' && s === 'running', ghost: s === 'skipped' || s === 'failed' || s === 'timeout' ? '1 18' : 'none' };
+    };
+    const tracks = [];
+    pos.slice(0, 4).forEach(([x, y], i) => {
+      tracks.push(track('M 110 200 C 200 200, 200 ' + y + ', 290 ' + y + ' H ' + x, status[i], 'in'));
+      tracks.push(track('M ' + x + ' ' + y + ' H 640 C 760 ' + y + ', 760 200, 900 200', status[i], 'out'));
+    });
+    tracks.push({ d: 'M 900 200 H 1270', lit: status[5] !== 'queued' && status[5] !== 'skipped' && status[5] !== 'cancelled', color: C[status[5]], flow: status[5] === 'running', ghost: '1 18' });
+
+    const clock = (n) => Math.floor(n * 13 / 60) + ':' + String((n * 13) % 60).padStart(2, '0');
+    const detail = { failed: '✗ calidad: rechaza una nota vacía (test/unit.test.js:14)', timeout: '◷ integracion superó su límite de 1800 s', warn: '! revision-estatica: 2 avisos; no detiene nada (mode: report)' };
+    const tone = { running: '#a9bfd4', passed: '#8fbc9a', warn: '#cfa66a', failed: '#d9a19c', timeout: '#c9c4d8', skipped: '#9a9ba6', cancelled: '#9a9ba6' };
+    const events = [];
+    plan.forEach(([from, to, end], i) => {
+      if (end !== 'skipped' && from < to && t >= from) events.push({ tick: from, text: '▶ ' + names[i], color: tone.running });
+      if (t >= to) events.push({ tick: to, color: tone[end], text: detail[end] || (end === 'passed' ? '✓ ' + names[i] : end === 'skipped' ? '» ' + names[i] + ' omitido: falló algo de lo que depende' : '■ ' + names[i] + ' cancelado') });
+    });
+    events.sort((a, b) => a.tick - b.tick);
+    const last = Math.max(...plan.map((p) => p[1]));
+    const verdicts = { 'Todo bien': ['Correcta', 'passed', '#e6efe9'], 'Con avisos': ['Correcta, con 1 stage con avisos', 'warn', '#f3ece0'], 'Falla': ['Falló en calidad', 'failed', '#f3e5e4'], 'Tiempo agotado': ['Tiempo agotado en integracion', 'timeout', '#eeedf4'], 'Cancelada': ['Cancelada por ti', 'cancelled', '#eceef1'] };
+    const [text, key, soft] = verdicts[this.state.scenario];
+    const options = Object.keys(plans).map((name) => { const on = name === this.state.scenario; return { name, bg: on ? '#ffffff' : 'transparent', shadow: on ? '0 1px 4px rgba(31,35,40,.18)' : 'none', pick: () => this.restart(name) }; });
+    const legend = [['En cola', 'queued', 'dashed'], ['En marcha', 'running', 'solid'], ['Correcto', 'passed', 'solid'], ['Con avisos', 'warn', 'solid'], ['Falló', 'failed', 'solid'], ['Tiempo agotado', 'timeout', 'solid'], ['Omitido', 'skipped', 'dashed'], ['Cancelado', 'cancelled', 'solid']]
+      .map(([name, k, line]) => ({ name, color: C[k], line, fill: line === 'dashed' || k === 'running' ? '#ffffff' : C[k] }));
+    return { stations, tracks, options, legend, events: events.slice(-6).map((e) => ({ ...e, at: clock(e.tick) })), elapsed: clock(t),
+      verdict: { show: t >= last, running: t < last, text, soft, color: C[key], ink: I[key] }, replay: () => this.restart(this.state.scenario) };
+  }
+}
+</script>
+</body>
+</html>

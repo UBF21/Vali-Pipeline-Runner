@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Consola del pipeline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<style>body{margin:0}a{color:#7cc4ff}a:hover{color:#a9d8ff}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; display: grid; grid-template-columns: 216px 340px minmax(0, 1fr); background: #0e1116; color: #d7dde5; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 13px; overflow: hidden">
+
+<nav style="display: flex; flex-direction: column; gap: 24px; padding: 20px 14px; border-right: 1px solid #222a35; background: #0b0e12">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 6px">
+<div style="width: 22px; height: 22px; border-radius: 6px; background: #3ecf8e"></div>
+<span style="font-weight: 600; font-size: 14px">vali-pipeline</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="padding: 0 8px 6px; color: #6b7684; font-size: 11px">Repositorios</span>
+<div style="padding: 8px; border-radius: 6px; background: #1a212b; font-weight: 500">demo-api</div>
+<div style="padding: 8px; color: #98a3b1">tienda-web</div>
+<div style="padding: 8px; color: #98a3b1">reportes</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding: 12px; border: 1px solid #222a35; border-radius: 8px">
+<div style="display: flex; justify-content: space-between"><span style="color: #98a3b1">Docker</span><span style="color: #3ecf8e">activo</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #98a3b1">CI en</span><span>local</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #98a3b1">Workflow</span><span style="color: #3ecf8e">al día</span></div>
+</div>
+</nav>
+
+<section style="display: flex; flex-direction: column; border-right: 1px solid #222a35; min-height: 0">
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 20px 18px 16px; border-bottom: 1px solid #222a35">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">demo-api</h1>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #6b7684">main · 4f2c9ae · hace 12 min</span>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="flex-grow: 1; padding: 9px 0; border: 1px solid #3a4452; border-radius: 6px; background: transparent; color: #d7dde5; font: inherit; font-weight: 500">Cancelar</button>
+<button style="padding: 9px 14px; border: 1px solid #3a4452; border-radius: 6px; background: transparent; color: #98a3b1; font: inherit">Opciones</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; padding: 8px 10px; gap: 2px">
+<div style="display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 8px">
+<div style="width: 9px; height: 9px; border-radius: 50%; background: #3ecf8e; justify-self: center"></div><span>revision-estatica</span><span style="font-family: 'IBM Plex Mono', monospace; color: #6b7684">0:58</span>
+</div>
+<div style="display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 8px">
+<div style="width: 9px; height: 9px; border-radius: 50%; background: #3ecf8e; justify-self: center"></div><span>calidad</span><span style="font-family: 'IBM Plex Mono', monospace; color: #6b7684">1:29</span>
+</div>
+<div style="display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 8px; border-radius: 6px; background: #1a212b; box-shadow: inset 2px 0 0 #f2b84b">
+<div style="width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 2px solid #f2b84b; justify-self: center"></div><span style="font-weight: 500">integracion</span><span style="font-family: 'IBM Plex Mono', monospace; color: #f2b84b">0:42</span>
+</div>
+<div style="display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 8px">
+<div style="width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 2px solid #f2b84b; justify-self: center"></div><span>imagen</span><span style="font-family: 'IBM Plex Mono', monospace; color: #f2b84b">0:42</span>
+</div>
+<div style="display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 8px; color: #6b7684">
+<div style="width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 1px solid #4a5567; justify-self: center"></div><span>publicar</span><span>espera</span>
+</div>
+<div style="display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 8px; color: #6b7684">
+<div style="width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 1px solid #4a5567; justify-self: center"></div><span>desplegar</span><span>espera</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding: 14px 18px 18px; border-top: 1px solid #222a35">
+<span style="color: #6b7684; font-size: 11px">Ambientes</span>
+<div style="display: flex; justify-content: space-between"><span>dev · AWS ECS</span><span style="font-family: 'IBM Plex Mono', monospace; color: #98a3b1">sha-91be04d</span></div>
+<div style="display: flex; justify-content: space-between"><span>oficina · VPS</span><span style="font-family: 'IBM Plex Mono', monospace; color: #98a3b1">sha-7a10c3f</span></div>
+</div>
+</section>
+
+<main style="display: flex; flex-direction: column; min-width: 0; min-height: 0">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 14px; border-bottom: 1px solid #222a35">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 15px; font-weight: 600">integracion</span>
+<span style="color: #6b7684">Paso 2 de 2 · Tests de integración · postgres:17-alpine</span>
+</div>
+<span style="padding: 4px 10px; border-radius: 20px; background: #3a2e16; color: #f2b84b; font-weight: 500">Corriendo</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 3px; padding: 18px 24px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; line-height: 1.6; color: #b8c2ce">
+<span style="color: #6b7684">── InstallDependencies</span>
+<span>added 14 packages, and audited 15 packages in 896ms</span>
+<span>found 0 vulnerabilities</span>
+<span style="color: #3ecf8e">InstallDependencies · 1.1 s</span>
+<span style="color: #6b7684; margin-top: 10px">── Tests de integración</span>
+<span>&gt; demo-api@1.0.0 test:int</span>
+<span>&gt; node --test test/integration.test.js</span>
+<span>✔ crea una nota y la devuelve (38.2 ms)</span>
+<span>✔ lista las notas en orden (12.7 ms)</span>
+<span style="color: #f2b84b">… rechaza una nota repetida</span>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
