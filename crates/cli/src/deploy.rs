@@ -50,6 +50,7 @@ pub fn run(location: &Location, args: &DeployArgs, kind: Kind) -> Result<Exit, E
         sensitive,
         label,
         cancel_on_stdin: false,
+        events: false,
     };
     execute(location, &plan, execution).map(|report| exit_of(&report))
 }

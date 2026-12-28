@@ -218,3 +218,34 @@ fn with_an_open_input_the_run_still_finishes() {
     };
     assert_eq!(status.and_then(|s| s.code()), Some(0), "se quedó esperando la entrada");
 }
+
+#[test]
+#[ignore = "requiere Docker"]
+fn with_events_the_run_is_told_as_json_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(".vali-pipeline")).unwrap();
+    let spec = r#"{ "schemaVersion": 1, "name": "t", "triggers": [{ "event": "pullRequest" }],
+        "stages": [{ "name": "a", "steps": [{ "run": "echo hola" }] }] }"#;
+    std::fs::write(dir.path().join(".vali-pipeline/spec.json"), spec).unwrap();
+    let git = |args: &[&str]| {
+        let identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let status = std::process::Command::new("git").arg("-C").arg(dir.path()).args(identity).args(args).status();
+        assert!(status.unwrap().success());
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "t"]);
+
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_vali-pipeline"))
+        .args(["run", "--events", "--repo"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let events: Vec<serde_json::Value> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
+    let kinds: Vec<&str> = events.iter().filter_map(|e| e["type"].as_str()).collect();
+    assert_eq!(kinds.first(), Some(&"plan"), "{text}");
+    assert_eq!(kinds.last(), Some(&"finished"), "{text}");
+    assert!(events.iter().any(|e| e["type"] == "output" && e["line"] == "hola"), "{text}");
+}

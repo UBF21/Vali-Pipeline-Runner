@@ -3,6 +3,7 @@
 mod deploy;
 mod detect;
 mod doctor;
+mod events;
 mod generate;
 mod history;
 mod infra;
@@ -174,6 +175,9 @@ struct RunArgs {
     /// Cancela cuando se cierra la entrada estándar; lo usa la aplicación de escritorio
     #[arg(long, hide = true)]
     cancel_on_stdin: bool,
+    /// Escribe la corrida como un JSON por línea; lo usa la aplicación de escritorio
+    #[arg(long, hide = true)]
+    events: bool,
 }
 
 #[derive(Args)]

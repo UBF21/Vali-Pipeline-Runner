@@ -51,6 +51,7 @@ pub fn probe(location: &Location, spec: &PipelineSpec) -> Result<RunReport, Exit
         dirty: false,
         from: None,
         cancel_on_stdin: false,
+        events: false,
     };
     execute(location, &plan, Execution::of(&args, &plan, None))
 }
@@ -105,6 +106,7 @@ pub struct Execution {
     pub sensitive: Sensitive,
     pub label: String,
     pub cancel_on_stdin: bool,
+    pub events: bool,
 }
 
 impl Execution {
@@ -120,19 +122,21 @@ impl Execution {
             sensitive,
             label,
             cancel_on_stdin: args.cancel_on_stdin,
+            events: args.events,
         }
     }
 }
 
 pub fn execute(location: &Location, plan: &ExecutionPlan, execution: Execution) -> Result<RunReport, Exit> {
-    let Execution { jobs, verbose, commit, dirty, sensitive, label, cancel_on_stdin } = execution;
+    let Execution { jobs, verbose, commit, dirty, sensitive, label, cancel_on_stdin, events } = execution;
     let cancel = cancel_on_ctrl_c()?;
     if cancel_on_stdin {
         let signal = cancel.clone();
         std::thread::spawn(move || cancel_at_end(std::io::stdin().lock(), &signal));
     }
     let context = RunContext { repo: location.repo.clone(), jobs, commit, dirty, cancel, sensitive };
-    let reporter = Reporter::new(verbose);
+    let reporter = Reporter::new(verbose, events);
+    reporter.plan(plan);
     let recorder = Recorder::start();
     // Antes de correr: es el commit que se va a copiar
     let sha = git(&location.repo, &["rev-parse", "HEAD"]).unwrap_or_default();

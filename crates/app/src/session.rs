@@ -22,7 +22,7 @@ impl Canceller {
     }
 }
 
-/// `vali-pipeline run` sobre ese repo. Sin `--verbose` la salida de un paso llegaría solo al fallar.
+/// `vali-pipeline run` sobre ese repo, contado como eventos para dibujarlo en vivo.
 pub fn run_command(cli: &Path, repo: &Path, event: &str) -> Result<Command, String> {
     let event = match event {
         "pullRequest" => "pull-request",
@@ -31,7 +31,7 @@ pub fn run_command(cli: &Path, repo: &Path, event: &str) -> Result<Command, Stri
         other => return Err(format!("evento desconocido: {other}")),
     };
     let mut command = Command::new(cli);
-    command.arg("run").arg("--repo").arg(repo).args(["--event", event, "--verbose", "--cancel-on-stdin"]);
+    command.arg("run").arg("--repo").arg(repo).args(["--event", event, "--events", "--cancel-on-stdin"]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

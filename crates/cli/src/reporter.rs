@@ -4,20 +4,23 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use vali_core::plan::Omitted;
+use vali_core::plan::{ExecutionPlan, Omitted};
 use vali_core::ports::{RunEvent, RunReport, StageStatus};
+
+use crate::events::{event_json, finished_json, plan_json};
 
 const KEPT_LINES: usize = 2000;
 
 pub struct Reporter {
     verbose: bool,
+    events: bool,
     /// Salida del paso en curso de cada stage. El candado también evita que se mezclen dos stages al imprimir.
     pending: Mutex<HashMap<String, Vec<String>>>,
 }
 
 impl Reporter {
-    pub fn new(verbose: bool) -> Self {
-        Self { verbose, pending: Mutex::default() }
+    pub fn new(verbose: bool, events: bool) -> Self {
+        Self { verbose, events, pending: Mutex::default() }
     }
 
     fn pending(&self) -> MutexGuard<'_, HashMap<String, Vec<String>>> {
@@ -26,6 +29,10 @@ impl Reporter {
 
     pub fn show(&self, event: RunEvent) {
         let mut pending = self.pending();
+        if self.events {
+            println!("{}", event_json(&event));
+            return;
+        }
         match event {
             RunEvent::Preparing(message) => println!("· {message}"),
             RunEvent::Warning(message) => println!("! {message}"),
@@ -60,7 +67,17 @@ impl Reporter {
         }
     }
 
+    pub fn plan(&self, plan: &ExecutionPlan) {
+        if self.events {
+            println!("{}", plan_json(plan));
+        }
+    }
+
     pub fn summary(&self, report: &RunReport, omitted: &[Omitted]) {
+        if self.events {
+            println!("{}", finished_json(report));
+            return;
+        }
         println!("\nResumen");
         for stage in &report.stages {
             println!("  {} {}: {} ({})", icon(stage.status), stage.name, label(stage.status), seconds(stage.elapsed));
