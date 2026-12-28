@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-common", "crates/dialect-github", "crates/dialect-gitlab", "crates/history-sqlite", "crates/provider-aws", "crates/provider-azure", "crates/provider-ssh", "crates/app", "crates/gui"]
-default-members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-common", "crates/dialect-github", "crates/dialect-gitlab", "crates/history-sqlite", "crates/provider-aws", "crates/provider-azure", "crates/provider-ssh", "crates/app"]
+members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-common", "crates/dialect-github", "crates/dialect-gitlab", "crates/history-sqlite", "crates/provider-aws", "crates/provider-ssh", "crates/app", "crates/gui"]
+default-members = ["crates/core", "crates/execution-docker", "crates/cli", "crates/dialect-common", "crates/dialect-github", "crates/dialect-gitlab", "crates/history-sqlite", "crates/provider-aws", "crates/provider-ssh", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,7 +22,6 @@ vali-dialect-gitlab = { path = "crates/dialect-gitlab" }
 vali-execution-docker = { path = "crates/execution-docker" }
 vali-history-sqlite = { path = "crates/history-sqlite" }
 vali-provider-aws = { path = "crates/provider-aws" }
-vali-provider-azure = { path = "crates/provider-azure" }
 vali-provider-ssh = { path = "crates/provider-ssh" }
 
 [workspace.lints.rust]

@@ -41,8 +41,8 @@ impl<T: Fn(&str) -> bool> Source<'_, T> {
                 *local = Some(values);
                 value
             }
-            SecretSource::AzureKeyVault { vault, id } => {
-                self.account.secret(self.credentials, &format!("{vault}/{id}"))
+            SecretSource::AzureKeyVault { .. } => {
+                Err(ProviderError::Unavailable("Azure Key Vault llega en la etapa 0.6".into()))
             }
         }
     }

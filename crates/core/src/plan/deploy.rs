@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use super::{ExecutionPlan, PlanError, PlannedStage, PlannedStep, actions, aws, azure, plan_stage, ssh};
+use super::{ExecutionPlan, PlanError, PlannedStage, PlannedStep, actions, aws, plan_stage, ssh};
 use crate::spec::{Access, Environment, Event, History, Identity, Mode, PipelineSpec, Registry, Target};
 
 const ROLLBACK_STAGE: &str = "rollback";
@@ -53,10 +53,10 @@ fn checks_first(stages: &mut [PlannedStage]) {
 
 pub fn compile_rollback(spec: &PipelineSpec, environment: &str) -> Result<ExecutionPlan, PlanError> {
     let deployment = deployment(spec, environment)?;
-    let (script, tools) = match deployment.environment.target {
-        Target::SshCompose { .. } => (ssh::rollback(), BTreeMap::new()),
-        Target::AzureContainerApp { .. } => (azure::rollback(), BTreeMap::new()),
-        Target::AwsEcs { .. } => {
+    let vps = matches!(deployment.environment.target, Target::SshCompose { .. });
+    let (script, tools) = match vps {
+        true => (ssh::rollback(), BTreeMap::new()),
+        false => {
             let (tool, version) = actions::AWS_CLI;
             (aws::rollback(), BTreeMap::from([(tool.into(), version.into())]))
         }
@@ -115,19 +115,6 @@ fn deployment(spec: &PipelineSpec, name: &str) -> Result<Deployment, PlanError> 
         (Identity::Ssh { .. }, Registry::SshTransfer { .. } | Registry::Private { .. }, Target::SshCompose { .. }) => {
             ssh::variables(environment)
         }
-        (
-            Identity::Azure { subscription_id, .. },
-            Registry::Acr { name, repository },
-            Target::AzureContainerApp { resource_group, app, migration_job },
-        ) => owned(&[
-            ("VALI_ARM_URL", "https://management.azure.com"),
-            ("VALI_AZURE_SUBSCRIPTION", subscription_id),
-            ("VALI_AZURE_GROUP", resource_group),
-            ("VALI_AZURE_APP", app),
-            ("VALI_AZURE_JOB", migration_job.as_deref().unwrap_or_default()),
-            ("VALI_ACR_SERVER", &format!("{}.azurecr.io", name.to_lowercase())),
-            ("VALI_ACR_REPOSITORY", repository),
-        ]),
         _ => return Err(PlanError::UnsupportedPlatform(name.to_owned())),
     };
     let mut variables: BTreeMap<String, String> = variables;

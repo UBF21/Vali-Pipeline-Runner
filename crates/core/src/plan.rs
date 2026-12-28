@@ -2,7 +2,6 @@
 
 mod actions;
 mod aws;
-mod azure;
 mod deploy;
 mod ssh;
 
@@ -79,7 +78,7 @@ pub enum PlanError {
     UnknownEnvironment(String),
     #[error("'{0}' tiene deployEnabled en false")]
     DeployDisabled(String),
-    #[error("'{0}': `identity`, `registry` y `target` no son de la misma plataforma")]
+    #[error("'{0}': por ahora se despliega en AWS y en una VPS; Azure llega en la etapa 0.6")]
     UnsupportedPlatform(String),
     #[error("ningún stage de `push` despliega")]
     NothingToDeploy,
@@ -228,9 +227,6 @@ fn plan_step(
     let first_line = || script.lines().next().unwrap_or_default().to_owned();
     if step.action == Some(Action::RunMigrations) && !step.env.is_empty() {
         return Err(PlanError::MigrationEnv(stage.name.clone()));
-    }
-    if let (Some(action), Some(to)) = (step.action, to) {
-        actions::supported(action, &to.environment).map_err(|message| invalid(stage, message.to_owned()))?;
     }
     let (env, mut secrets) = step_env(stage, &step.env, to)?;
     secrets.extend(step.action.and_then(|action| registry_password(action, to)));
