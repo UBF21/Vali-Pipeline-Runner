@@ -3863,6 +3863,7 @@ dependencies = [
  "vali-execution-docker",
  "vali-history-sqlite",
  "vali-provider-aws",
+ "vali-provider-azure",
  "vali-provider-ssh",
 ]
 
@@ -3872,6 +3873,13 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.24",
+ "vali-core",
+]
+
+[[package]]
+name = "vali-provider-azure"
+version = "0.1.0"
+dependencies = [
  "vali-core",
 ]
 

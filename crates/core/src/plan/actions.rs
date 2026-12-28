@@ -2,7 +2,7 @@
 //!
 //! Variable que da quien ejecuta: `VALI_SHORT_SHA`.
 
-use super::{aws, ssh};
+use super::{aws, azure, ssh};
 use crate::spec::{Action, Environment, Identity, PipelineSpec, Step, Target};
 
 pub(super) const AWS_CLI: (&str, &str) = ("aws-cli", "2.39.1");
@@ -19,13 +19,31 @@ fi"#;
 
 /// Herramienta que la acción necesita si el spec no fija otra versión.
 pub(super) fn default_tool(action: Action, to: Option<&Environment>) -> Option<(&'static str, &'static str)> {
-    let vps = to.is_some_and(is_vps);
+    let aws = !to.is_some_and(|e| is_vps(e) || is_azure(e));
     match action {
         Action::ScanImage => Some(("trivy", "0.77.0")),
         Action::TerraformValidate | Action::TerraformPlan | Action::TerraformApply => Some(TERRAFORM),
-        Action::PublishImage | Action::DeployApp | Action::RunMigrations if !vps => Some(AWS_CLI),
+        Action::PublishImage | Action::DeployApp | Action::RunMigrations if aws => Some(AWS_CLI),
         _ => None,
     }
+}
+
+/// Lo que el ambiente todavía no sabe hacer, dicho antes de empezar.
+pub(super) fn supported(action: Action, environment: &Environment) -> Result<(), &'static str> {
+    let Target::AzureContainerApp { migration_job, .. } = &environment.target else { return Ok(()) };
+    match action {
+        Action::TerraformPlan | Action::TerraformApply => {
+            Err("Terraform contra Azure todavía no corre en local; aplícalo aparte")
+        }
+        Action::RunMigrations if migration_job.is_none() => {
+            Err("para migrar en Azure indica el job en `target.migrationJob`")
+        }
+        _ => Ok(()),
+    }
+}
+
+fn is_azure(environment: &Environment) -> bool {
+    matches!(environment.target, Target::AzureContainerApp { .. })
 }
 
 /// `None` si la acción todavía no se puede ejecutar.
@@ -37,6 +55,15 @@ pub(super) fn script(spec: &PipelineSpec, step: &Step, action: Action, to: Optio
             Action::PublishImage => return Some(ssh::publish(server, &name?, &image_reference(step)?)),
             Action::DeployApp => return Some(ssh::deploy(server, &name?)),
             Action::RunMigrations => return Some(ssh::migrate(server, &name?, &quote(command?))),
+            _ => {}
+        }
+    }
+    if to.is_some_and(is_azure) {
+        let command = step.params.command.as_deref();
+        match action {
+            Action::PublishImage => return Some(azure::publish(&image_reference(step)?)),
+            Action::DeployApp => return Some(azure::deploy()),
+            Action::RunMigrations => return Some(azure::migrate(&quote(command?))),
             _ => {}
         }
     }

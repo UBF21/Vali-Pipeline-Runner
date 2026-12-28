@@ -105,14 +105,6 @@ fn an_environment_that_cannot_deploy_is_refused() {
 }
 
 #[test]
-fn azure_is_not_supported_yet() {
-    let text = include_str!("../../../docs/ejemplos/azure-container-app.json");
-    let azure: Value = serde_json::from_str(text).unwrap();
-    let name = azure["environments"][0]["name"].as_str().unwrap().to_owned();
-    assert!(deploy(&azure, &name).unwrap_err().to_string().contains("0.6"));
-}
-
-#[test]
 fn nothing_is_written_before_every_check_passes() {
     let mut value = example();
     for stage in value["stages"].as_array_mut().unwrap() {

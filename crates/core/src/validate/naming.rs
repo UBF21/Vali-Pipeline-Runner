@@ -78,6 +78,24 @@ fn server(environment: &Environment, out: &mut Vec<Finding>) {
             reject("service no es un nombre de servicio de compose");
         }
     }
+    // Acaban en la ruta de la API y en el nombre del servidor del registro
+    let segment = |text: &str| {
+        let valid = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '(' | ')');
+        !text.is_empty() && !text.starts_with('.') && text.chars().all(valid)
+    };
+    if let (Identity::Azure { subscription_id, tenant_id, .. }, Registry::Acr { name, .. }) =
+        (&environment.identity, &environment.registry)
+    {
+        let registry = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric());
+        if !segment(subscription_id) || !segment(tenant_id) || !registry {
+            reject("tenantId, subscriptionId y el nombre del registro no admiten espacios ni símbolos");
+        }
+    }
+    if let Target::AzureContainerApp { resource_group, app, migration_job } = &environment.target
+        && ![resource_group, app].into_iter().chain(migration_job).all(|n| segment(n))
+    {
+        reject("resourceGroup, app y migrationJob no admiten espacios ni símbolos");
+    }
     // Con una sola no quedaría a cuál volver
     if matches!(environment.registry, Registry::SshTransfer { keep_versions } if keep_versions < 2) {
         reject("keepVersions es 2 como mínimo, para poder volver atrás");

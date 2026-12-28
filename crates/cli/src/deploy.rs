@@ -7,6 +7,7 @@ use vali_core::plan::{ExecutionPlan, compile_deploy, compile_rollback};
 use vali_core::ports::{CloudAccount, ProviderError, Sensitive};
 use vali_core::spec::{Environment, PipelineSpec};
 use vali_provider_aws::AwsCli;
+use vali_provider_azure::AzureCli;
 use vali_provider_ssh::SshKey;
 
 use crate::run::{Execution, execute, exit_of, git};
@@ -57,7 +58,8 @@ pub fn run(location: &Location, args: &DeployArgs, kind: Kind) -> Result<Exit, E
 /// Con qué se entra al ambiente, según su plataforma.
 fn account(environment: &Environment) -> Option<Box<dyn CloudAccount>> {
     let aws = AwsCli::new(environment).map(|a| Box::new(a) as Box<dyn CloudAccount>);
-    aws.or_else(|| SshKey::new(environment).map(|s| Box::new(s) as Box<dyn CloudAccount>))
+    let azure = || AzureCli::new(environment).map(|a| Box::new(a) as Box<dyn CloudAccount>);
+    aws.or_else(|| SshKey::new(environment).map(|s| Box::new(s) as Box<dyn CloudAccount>)).or_else(azure)
 }
 
 fn sensitive(

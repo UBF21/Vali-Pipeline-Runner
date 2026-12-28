@@ -76,9 +76,21 @@ pub enum Registry {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Target {
-    AwsEcs { cluster: String, service: String },
-    SshCompose { remote_path: String, compose_file: String, service: String },
-    AzureContainerApp { resource_group: String, app: String },
+    AwsEcs {
+        cluster: String,
+        service: String,
+    },
+    SshCompose {
+        remote_path: String,
+        compose_file: String,
+        service: String,
+    },
+    AzureContainerApp {
+        resource_group: String,
+        app: String,
+        /// Job de Container Apps que ejecuta las migraciones.
+        migration_job: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -34,11 +34,11 @@
   ],
   "secrets": [
     {
-      "name": "MIGRATION_TOKEN",
+      "name": "SMOKE_TOKEN",
       "source": {
         "kind": "azure-key-vault",
         "vault": "kv-api-ejemplo",
-        "id": "migration"
+        "id": "smoke"
       }
     }
   ],
@@ -66,7 +66,8 @@
       "target": {
         "kind": "azure-container-app",
         "resourceGroup": "rg-ejemplo",
-        "app": "api-ejemplo"
+        "app": "api-ejemplo",
+        "migrationJob": "api-ejemplo-migrate"
       }
     }
   ],
@@ -223,21 +224,6 @@
       ]
     },
     {
-      "name": "plan",
-      "when": [
-        "pullRequest"
-      ],
-      "access": "plan",
-      "dependsOn": [
-        "terraform"
-      ],
-      "steps": [
-        {
-          "action": "TerraformPlan"
-        }
-      ]
-    },
-    {
       "name": "publicar",
       "when": [
         "push"
@@ -273,7 +259,7 @@
       ]
     },
     {
-      "name": "infra",
+      "name": "desplegar",
       "when": [
         "push"
       ],
@@ -283,31 +269,10 @@
       ],
       "steps": [
         {
-          "action": "TerraformApply"
-        }
-      ]
-    },
-    {
-      "name": "desplegar",
-      "when": [
-        "push"
-      ],
-      "access": "deploy",
-      "dependsOn": [
-        "publicar",
-        "infra"
-      ],
-      "steps": [
-        {
           "action": "RunMigrations",
           "params": {
             "image": "api",
             "command": "bun run migrate"
-          },
-          "env": {
-            "MIGRATION_TOKEN": {
-              "secret": "MIGRATION_TOKEN"
-            }
           }
         },
         {
@@ -321,6 +286,9 @@
           "env": {
             "URL": {
               "var": "SMOKE_URL"
+            },
+            "SMOKE_TOKEN": {
+              "secret": "SMOKE_TOKEN"
             }
           }
         }

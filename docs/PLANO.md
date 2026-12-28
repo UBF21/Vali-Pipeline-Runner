@@ -176,6 +176,10 @@ Orden fijo: comprobaciones, publicar imagen, infraestructura, migraciones, activ
 | `ssh-compose` | `docker compose up -d` con `IMAGE_TAG` | Tag anterior, retenido en la VPS |
 | `azure-container-app` | Nueva revisión | Revisión anterior |
 
+**Azure:** la sesión de `az` de Windows está cifrada y no entra al contenedor. La máquina pide dos tokens temporales (Resource Manager y ACR) y los scripts llaman a la API con `curl`; no instalan `az`. La etiqueta `vali-previous` de la aplicación guarda la última imagen que funcionó y `vali-failed` la que no arrancó: la versión mala se revierte sola y `rollback` se niega hasta el siguiente despliegue bueno. `RunMigrations` arranca el job de `target.migrationJob`, que conserva sus variables. El contenedor tiene que usar ya el repositorio ACR del ambiente. Terraform contra Azure no corre en local todavía. Terraform propio de la app puede quitar esas etiquetas al aplicar. Solo se admite el modo de revisiones `Single`. El token de Resource Manager no se renueva dentro del contenedor: si caduca a mitad, el despliegue se detiene sin revertir y lo dice. Un job que monta volúmenes no se puede usar para migrar.
+
+**Estado de la 0.6:** `pruebas/probar-azure.sh` prueba despliegue, rollback y migración contra un Resource Manager **falso**, y los comandos de `az` se interpretan en la CLI 2.94.1. Nada se ha ejecutado contra Azure.
+
 **VPS sin internet:** la imagen se guarda con `docker save`, se comprime y entra por SSH a `docker load`. El compose debe usar `image: <imagen>:${IMAGE_TAG}` y se comprueba en el servidor antes de activar. Se retienen `keepVersions` versiones (2 como mínimo), cada una con su compose, en `<remotePath>/.vali/`. Se verifica siempre la huella ed25519 del host. Si la versión nueva no arranca, se vuelve sola a la anterior, y `rollback` se niega hasta el siguiente despliegue bueno. Si el cambio se cortó a mitad, `rollback` reactiva la última que funcionó. La etiqueta lleva el ambiente (`dev-sha-…`) y el servidor admite un despliegue a la vez (`flock`). `rollback` no descarga imágenes: usa las retenidas. Si requiere VPN, el stage es `runner: local` y no se genera para la nube.
 
 ## 7. Terraform
@@ -261,7 +265,7 @@ Cada una se cierra al cumplir su criterio, no por fecha.
 | 0.3 | `init` con detección de Node y .NET, plantillas, historial, caché | Un repo nuevo de cada tipo corre sin editar el spec, y uno sin tests no recibe paso de tests |
 | 0.4 | AWS: ECR, ECS, Terraform existente, rollback | Despliegue y rollback en `dev` |
 | 0.5 | VPS por SSH y VPN | Despliegue y rollback en una VPS, sin salida a internet y con ella |
-| 0.6 | Azure Container Apps (**fuera de alcance por ahora: no hay cuentas para probarlo**) | Despliegue y rollback **sin cambiar `core` ni el motor** |
+| 0.6 | Azure Container Apps (programado; **sin probar en Azure**: no hay suscripción) | Despliegue y rollback **sin cambiar `core` ni el motor** |
 | 0.7 | GitLab (hecho, sin probar en un GitLab real); generación de módulos Terraform. Bitbucket: **fuera de alcance por ahora: no hay cuentas para probarlo** | Mismas pruebas de paridad |
 | 1.0 | GUI con Tauri | Usa los mismos casos de uso que la CLI |
 
@@ -291,7 +295,7 @@ Ninguno bloquea la etapa 0.1.
 | El workflow generado da en GitHub el mismo resultado que en local (pasa `actionlint`; falta subirlo) | Cierre de 0.2 |
 | Un contenedor de Docker Desktop alcanza la VPS por la VPN | Inicio de 0.5 |
 | Permisos de la llave SSH al entrar al contenedor desde Windows | Inicio de 0.5 |
-| Cómo pasar la sesión de `az` de Windows al contenedor | Inicio de 0.6 |
+| Que Azure real acepte las peticiones: estados de una ejecución de job, fusión de etiquetas en el PATCH | Cierre de 0.6 |
 
 ## 13. Pruebas
 
