@@ -5,7 +5,7 @@ import type { EnvironmentView } from "./bridge";
 /** El spec es del repo y no está validado aquí: solo pasan nombres que la terminal lee como texto. */
 const NAME = /^[A-Za-z0-9][\w.-]*$/;
 /** Dentro de comillas dobles, esto todavía se interpreta en alguna terminal. */
-const UNSAFE_PATH = /["$`%!\r\n]/;
+const UNSAFE_PATH = /["$`%!\r\n“-„]|\\$/;
 
 export function command(action: "deploy" | "rollback", path: string, environment: EnvironmentView): string | null {
   const { name } = environment;

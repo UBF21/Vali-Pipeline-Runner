@@ -145,3 +145,17 @@ fn a_branch_that_cannot_be_compared_is_not_reported_as_up_to_date() {
     git(dir.path(), &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     assert!(environments(dir.path()).unwrap().remove(0).compared, "vale la rama del remoto");
 }
+
+#[test]
+fn a_local_branch_left_behind_does_not_hide_what_the_remote_has() {
+    let dir = repo();
+    let first = commit(dir.path(), "uno");
+    record(dir.path(), &first, "deploy oficina", true);
+    commit(dir.path(), "dos");
+    git(dir.path(), &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(dir.path(), &["reset", "-q", "--keep", &first]);
+
+    let view = environments(dir.path()).unwrap().remove(0);
+
+    assert_eq!(view.pending.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["dos"]);
+}

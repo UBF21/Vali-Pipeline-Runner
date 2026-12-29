@@ -56,8 +56,8 @@ pub(crate) fn between(repo: &Path, from: &str, branch: &str, limit: usize) -> Op
         let range = format!("{from}..{to}");
         git(repo, &["log", &limit, "--format=%h%x00%s%x00%an%x00%at", &range, "--"])
     };
-    // Un clon puede tener la rama del ambiente solo como remota
-    let text = log(branch).or_else(|| log(&format!("origin/{branch}")))?;
+    // Se despliega lo del remoto: la rama local puede estar atrasada
+    let text = log(&format!("origin/{branch}")).or_else(|| log(branch))?;
     let commit = |line: &str| {
         let mut parts = line.split('\0');
         Some(Commit {

@@ -16,5 +16,8 @@ describe("command", () => {
     expect(command("deploy", "C:/r", environment("dev;curl x|sh"))).toBeNull();
     expect(command("deploy", "C:/r", environment("-x"))).toBeNull();
     expect(command("rollback", "C:/$(calc)", environment("dev"))).toBeNull();
+    // PowerShell trata las comillas tipográficas como comillas
+    expect(command("deploy", "C:/x”;calc;“", environment("dev"))).toBeNull();
+    expect(command("deploy", "D:\\", environment("dev"))).toBeNull();
   });
 });
