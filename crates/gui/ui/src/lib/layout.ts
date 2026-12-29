@@ -4,7 +4,12 @@ export const ORIGIN = "";
 export const ROW = 92;
 const MARGIN = 72;
 const MIN_HEIGHT = 300;
-const CURVE = 160;
+const CURVE = 150;
+/** Tramo recto al salir y al llegar, para que las vías corran en paralelo antes de abrirse. */
+const LEAD = 30;
+const PORT_GAP = 11;
+/** Lo más que se separan dos puertos: tienen que caber dentro de una estación. */
+const PORT_SPAN = 36;
 
 export interface Node {
   name: string;
@@ -29,7 +34,8 @@ export interface Edge {
 export interface MetroLayout {
   width: number;
   height: number;
-  origin: Point;
+  /** `span` es lo que ocupan sus puertos de arriba abajo. */
+  origin: Point & { span: number };
   stations: Station[];
   edges: Edge[];
 }
@@ -61,14 +67,20 @@ function columnsOf(stages: Node[]): Node[][] {
   return columns.filter(Boolean);
 }
 
+/** El desplazamiento vertical del puerto `index` de `count`. */
+function port(index: number, count: number): number {
+  const gap = Math.min(PORT_GAP, PORT_SPAN / Math.max(1, count - 1));
+  return (index - (count - 1) / 2) * gap;
+}
+
 /** Las vías que salen del origen giran al empezar; las que se juntan, al llegar. */
 function track(from: Point, to: Point, bendFirst: boolean): string {
   const start = `M ${from.x} ${from.y}`;
   if (from.y === to.y) return `${start} H ${to.x}`;
-  const bend = Math.min(CURVE, to.x - from.x);
+  const bend = Math.max(0, Math.min(CURVE, to.x - from.x - 2 * LEAD));
   const half = bend / 2;
-  if (bendFirst) return `${start} C ${from.x + half} ${from.y}, ${from.x + half} ${to.y}, ${from.x + bend} ${to.y} H ${to.x}`;
-  return `${start} H ${to.x - bend} C ${to.x - half} ${from.y}, ${to.x - half} ${to.y}, ${to.x} ${to.y}`;
+  const turn = bendFirst ? from.x + LEAD : to.x - LEAD - bend;
+  return `${start} H ${turn} C ${turn + half} ${from.y}, ${turn + half} ${to.y}, ${turn + bend} ${to.y} H ${to.x}`;
 }
 
 function place(columns: Node[][], width: number, height: number): Station[] {
@@ -84,11 +96,19 @@ function place(columns: Node[][], width: number, height: number): Station[] {
 
 function connect(stages: Node[], stations: Station[], origin: Point): Edge[] {
   const at = new Map(stations.map((s) => [s.name, s]));
+  const parentsOf = (stage: Node) => stage.dependsOn.flatMap((d) => at.get(d) ?? []).sort((a, b) => a.y - b.y);
+  const roots = stages.filter((s) => !parentsOf(s).length).map((s) => at.get(s.name)!).sort((a, b) => a.y - b.y);
   return stages.flatMap((stage) => {
     const target = at.get(stage.name)!;
-    const parents = stage.dependsOn.flatMap((d) => at.get(d) ?? []);
-    if (!parents.length) return [{ from: ORIGIN, to: stage.name, path: track(origin, target, true) }];
-    return parents.map((source) => ({ from: source.name, to: stage.name, path: track(source, target, false) }));
+    const parents = parentsOf(stage);
+    if (!parents.length) {
+      const from = { x: origin.x, y: origin.y + port(roots.indexOf(target), roots.length) };
+      return [{ from: ORIGIN, to: stage.name, path: track(from, target, true) }];
+    }
+    return parents.map((source, i) => {
+      const to = { x: target.x, y: target.y + port(i, parents.length) };
+      return { from: source.name, to: stage.name, path: track(source, to, false) };
+    });
   });
 }
 
@@ -96,7 +116,10 @@ export function layout(stages: Node[], width: number): MetroLayout {
   const columns = columnsOf(stages);
   const tallest = Math.max(0, ...columns.map((c) => c.length));
   const height = Math.max(MIN_HEIGHT, tallest * ROW + ROW / 2);
-  const origin = { x: MARGIN, y: height / 2 };
+  const start = { x: MARGIN, y: height / 2 };
   const stations = place(columns, width, height);
-  return { width, height, origin, stations, edges: connect(stages, stations, origin) };
+  const edges = connect(stages, stations, start);
+  const roots = edges.filter((e) => e.from === ORIGIN).length;
+  const span = roots ? port(roots - 1, roots) - port(0, roots) : 0;
+  return { width, height, origin: { ...start, span }, stations, edges };
 }

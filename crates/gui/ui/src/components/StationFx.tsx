@@ -40,21 +40,51 @@ export function Burst({ color }: { color: string }) {
   );
 }
 
-/** Una vía encendida. En marcha va en tono suave y la recorre un tramo pleno. */
+/** Los tramos de la estela, del más largo y tenue al más corto y pleno; todos con la misma cabeza. */
+const TAIL = [
+  { length: 30, amount: 35 },
+  { length: 18, amount: 65 },
+  { length: 8, amount: 100 },
+];
+
+function Comet({ path, color }: { path: string; color: string }) {
+  return (
+    <>
+      {TAIL.map(({ length, amount }) => (
+        <path
+          key={length}
+          d={path}
+          pathLength={100}
+          stroke={veil(color, amount)}
+          strokeWidth={6}
+          strokeDasharray={`${length} ${100 - length}`}
+          style={{ "--from": length, animation: "glide 1.8s linear infinite" } as React.CSSProperties}
+        />
+      ))}
+      <path
+        d={path}
+        pathLength={100}
+        stroke="#ffffff"
+        strokeWidth={2.5}
+        strokeDasharray="0.01 99.99"
+        style={{ "--from": 0, animation: "glide 1.8s linear infinite" } as React.CSSProperties}
+      />
+    </>
+  );
+}
+
+/** Una vía encendida, con un velo alrededor como el de las estaciones. En marcha la recorre una estela. */
 export function LitTrack({ path, color, running }: { path: string; color: string; running: boolean }) {
+  const draw = {
+    initial: { pathLength: 0 },
+    animate: { pathLength: 1 },
+    transition: { duration: 0.55, ease: [0.23, 1, 0.32, 1] as const },
+  };
   return (
     <g>
-      <motion.path
-        d={path}
-        stroke={running ? veil(color, 32) : color}
-        strokeWidth={8}
-        initial={{ pathLength: 0 }}
-        animate={{ pathLength: 1 }}
-        transition={{ duration: 0.5, ease: [0.23, 1, 0.32, 1] }}
-      />
-      {running && (
-        <path d={path} pathLength={100} stroke={color} strokeWidth={8} strokeDasharray="22 78" style={{ animation: "glide 1.6s linear infinite" }} />
-      )}
+      <motion.path d={path} stroke={veil(color, 12)} strokeWidth={14} {...draw} />
+      <motion.path d={path} stroke={running ? veil(color, 24) : color} strokeWidth={6} {...draw} />
+      {running && <Comet path={path} color={color} />}
     </g>
   );
 }

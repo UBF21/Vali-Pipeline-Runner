@@ -41,6 +41,16 @@ describe("layout", () => {
     expect(map.edges.some((e) => e.from === "fantasma")).toBe(false);
   });
 
+  it("cada vía sale y llega por su propio puerto, sin amontonarse", () => {
+    const map = layout([stage("a"), stage("b"), stage("c"), stage("d", "a", "b", "c")], 1200);
+    const starts = map.edges.filter((e) => e.from === ORIGIN).map((e) => e.path.split(" H ")[0]);
+    const ends = map.edges.filter((e) => e.to === "d").map((e) => e.path.split(" ").slice(-3).join(" "));
+
+    expect(new Set(starts).size).toBe(3);
+    expect(new Set(ends).size).toBe(3);
+    expect(map.origin.span).toBeGreaterThan(0);
+  });
+
   it("sin stages no dibuja nada", () => {
     expect(layout([], 1200).stations).toEqual([]);
   });

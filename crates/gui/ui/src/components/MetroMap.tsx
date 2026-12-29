@@ -39,8 +39,7 @@ function Track({ edge, status }: { edge: Edge; status: StageStatus }) {
   const lit = status !== "waiting" && status !== "skipped";
   return (
     <g>
-      <path d={edge.path} stroke="var(--background)" strokeWidth={14} />
-      <path d={edge.path} stroke="var(--rail)" strokeWidth={8} strokeDasharray={status === "skipped" ? "1 16" : undefined} />
+      <path d={edge.path} stroke="var(--rail)" strokeWidth={6} strokeDasharray={status === "skipped" ? "1 12" : undefined} />
       {lit && <LitTrack path={edge.path} color={LOOK[status].color} running={status === "running"} />}
     </g>
   );
@@ -125,13 +124,34 @@ function StationMark({ station, stage, selected, now, onSelect }: StationProps) 
   );
 }
 
+/** La estación de enlace de la que salen todas las vías, cada una por su puerto. */
+function Origin({ x, y, span }: MetroLayout["origin"]) {
+  const box = { x: x - 11, y: y - span / 2 - 11, width: 22, height: span + 22, rx: 11 };
+  return (
+    <g>
+      <rect {...box} fill="none" stroke="var(--foreground)" strokeOpacity={0.08} strokeWidth={12} />
+      <rect {...box} fill="var(--background)" stroke="var(--foreground)" strokeWidth={2} />
+      <rect x={x - 4} y={y - span / 2 - 4} width={8} height={span + 8} rx={4} fill="var(--foreground)" />
+    </g>
+  );
+}
+
+/** Primero lo apagado, encima lo que terminó y arriba lo que está en marcha. */
+function drawingOrder(status: StageStatus): number {
+  if (status === "running") return 2;
+  return status === "waiting" || status === "skipped" ? 0 : 1;
+}
+
 function Tracks({ map, byName }: { map: MetroLayout; byName: Map<string, Stage> }) {
   return (
     <svg width={map.width} height={map.height} fill="none" strokeLinecap="round" className="absolute top-0 left-0" aria-hidden="true">
-      {map.edges.map((edge) => (
-        <Track key={`${edge.from}>${edge.to}`} edge={edge} status={edgeStatus(edge, byName)} />
-      ))}
-      <circle cx={map.origin.x} cy={map.origin.y} r={17} fill="var(--background)" stroke="var(--foreground)" strokeWidth={7} />
+      {map.edges
+        .map((edge) => ({ edge, status: edgeStatus(edge, byName) }))
+        .sort((a, b) => drawingOrder(a.status) - drawingOrder(b.status))
+        .map(({ edge, status }) => (
+          <Track key={`${edge.from}>${edge.to}`} edge={edge} status={status} />
+        ))}
+      <Origin {...map.origin} />
     </svg>
   );
 }
