@@ -73,15 +73,17 @@ export function useRun(bridge: Bridge) {
     if (message.kind === "line") return add(message.text);
     progress.end("done", outcome(message.code));
   };
-  const start = async (path: string, event: string) => {
+  /** Arranca cualquier cosa que la CLI cuente como eventos. */
+  const launch = async (begin: (onMessage: (message: RunMessage) => void) => Promise<void>) => {
     clear();
     progress.begin();
     try {
-      await bridge.startRun(path, event, receive);
+      await begin(receive);
     } catch (error) {
       progress.end("idle", String(error));
     }
   };
+  const start = (path: string, event: string) => launch((onMessage) => bridge.startRun(path, event, onMessage));
   const cancel = () => {
     progress.setState("cancelling");
     void bridge.cancelRun();
@@ -90,5 +92,5 @@ export function useRun(bridge: Bridge) {
     clear();
     progress.end("idle", "");
   };
-  return { ...progress, run, start, cancel, reset };
+  return { ...progress, run, start, launch, cancel, reset };
 }

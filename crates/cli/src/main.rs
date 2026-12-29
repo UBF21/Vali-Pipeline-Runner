@@ -184,6 +184,12 @@ struct RunArgs {
 struct DeployArgs {
     #[arg(long)]
     environment: String,
+    /// Escribe la corrida como un JSON por línea; lo usa la aplicación de escritorio
+    #[arg(long, hide = true)]
+    events: bool,
+    /// Cancela cuando se cierra la entrada estándar; lo usa la aplicación de escritorio
+    #[arg(long, hide = true)]
+    cancel_on_stdin: bool,
     /// Confirma un ambiente protegido escribiendo su nombre
     #[arg(long)]
     confirm: Option<String>,

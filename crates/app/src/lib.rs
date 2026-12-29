@@ -14,7 +14,7 @@ use vali_history_sqlite::SqliteStore;
 
 pub use commit::{Commit, FileChange, run_files};
 pub use environments::{Deployed, EnvironmentView, Reach, environments, reach};
-pub use session::{Canceller, Session, run_command};
+pub use session::{Canceller, Session, deploy_command, run_command};
 
 const DIRECTORY: &str = ".vali-pipeline";
 const LISTED_RUNS: i64 = 30;

@@ -49,8 +49,8 @@ pub fn run(location: &Location, args: &DeployArgs, kind: Kind) -> Result<Exit, E
         dirty: false,
         sensitive,
         label,
-        cancel_on_stdin: false,
-        events: false,
+        cancel_on_stdin: args.cancel_on_stdin,
+        events: args.events,
     };
     execute(location, &plan, execution).map(|report| exit_of(&report))
 }

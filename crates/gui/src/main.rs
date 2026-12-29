@@ -9,7 +9,9 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-use vali_app::{Canceller, EnvironmentView, FileChange, Overview, Reach, RunView, Session, StageLog, run_command};
+use vali_app::{
+    Canceller, EnvironmentView, FileChange, Overview, Reach, RunView, Session, StageLog, deploy_command, run_command,
+};
 
 /// Una sola corrida a la vez; aquí queda cómo cancelarla.
 #[derive(Default)]
@@ -92,6 +94,29 @@ fn start_run(
     on_message: Channel<RunMessage>,
 ) -> Result<(), String> {
     let command = run_command(&cli_path()?, Path::new(&path), &event)?;
+    launch(app, &running, command, on_message)
+}
+
+#[tauri::command(async)]
+fn start_deploy(
+    app: AppHandle,
+    running: State<'_, Running>,
+    path: String,
+    action: String,
+    environment: String,
+    confirm: Option<String>,
+    on_message: Channel<RunMessage>,
+) -> Result<(), String> {
+    let command = deploy_command(&cli_path()?, Path::new(&path), &action, &environment, confirm.as_deref())?;
+    launch(app, &running, command, on_message)
+}
+
+fn launch(
+    app: AppHandle,
+    running: &Running,
+    command: std::process::Command,
+    on_message: Channel<RunMessage>,
+) -> Result<(), String> {
     let mut slot = running.slot();
     if slot.is_some() {
         return Err("ya hay una corrida en curso".into());
@@ -129,6 +154,7 @@ fn main() {
             run_reach,
             list_environments,
             start_run,
+            start_deploy,
             cancel_run
         ])
         .run(tauri::generate_context!());

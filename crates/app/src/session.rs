@@ -30,15 +30,44 @@ pub fn run_command(cli: &Path, repo: &Path, event: &str) -> Result<Command, Stri
         "manual" => "manual",
         other => return Err(format!("evento desconocido: {other}")),
     };
+    let mut command = pipeline(cli, "run", repo);
+    command.args(["--event", event]);
+    Ok(command)
+}
+
+/// `vali-pipeline deploy` o `rollback`. Las guardas las aplica la CLI; aquí solo no se deja colar otra cosa.
+pub fn deploy_command(
+    cli: &Path,
+    repo: &Path,
+    action: &str,
+    environment: &str,
+    confirm: Option<&str>,
+) -> Result<Command, String> {
+    if action != "deploy" && action != "rollback" {
+        return Err(format!("acción desconocida: {action}"));
+    }
+    if !crate::load(repo)?.environments.iter().any(|e| e.name == environment) || environment.starts_with('-') {
+        return Err(format!("el spec no declara el ambiente {environment}"));
+    }
+    let mut command = pipeline(cli, action, repo);
+    command.args(["--environment", environment]);
+    if let Some(confirm) = confirm {
+        command.args(["--confirm", confirm]);
+    }
+    Ok(command)
+}
+
+/// La CLI contando eventos y cancelable al cerrar su entrada.
+fn pipeline(cli: &Path, subcommand: &str, repo: &Path) -> Command {
     let mut command = Command::new(cli);
-    command.arg("run").arg("--repo").arg(repo).args(["--event", event, "--events", "--cancel-on-stdin"]);
+    command.arg(subcommand).arg("--repo").arg(repo).args(["--events", "--cancel-on-stdin"]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         // Sin ventana de consola detrás de la aplicación
         command.creation_flags(0x0800_0000);
     }
-    Ok(command)
+    command
 }
 
 impl Session {

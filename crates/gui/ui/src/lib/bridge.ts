@@ -60,6 +60,13 @@ export interface Reach {
 
 export type RunMessage = { kind: "line"; text: string } | { kind: "finished"; code: number | null };
 
+export interface DeployRequest {
+  action: "deploy" | "rollback";
+  environment: string;
+  /** El nombre escrito por la persona, en los ambientes protegidos. */
+  confirm: string | null;
+}
+
 export interface Bridge {
   initialRepo(): Promise<string | null>;
   pickRepo(): Promise<string | null>;
@@ -71,9 +78,18 @@ export interface Bridge {
   runReach(path: string, commit: string): Promise<Reach[]>;
   startRun(path: string, event: string, onMessage: (message: RunMessage) => void): Promise<void>;
   cancelRun(): Promise<void>;
+  startDeploy(path: string, request: DeployRequest, onMessage: (message: RunMessage) => void): Promise<void>;
+}
+
+function listening(onMessage: (message: RunMessage) => void) {
+  const channel = new Channel<RunMessage>();
+  channel.onmessage = onMessage;
+  return channel;
 }
 
 const tauri: Bridge = {
+  startDeploy: (path, request, onMessage) =>
+    invoke("start_deploy", { path, ...request, onMessage: listening(onMessage) }),
   initialRepo: () => invoke("initial_repo"),
   pickRepo: () => invoke("pick_repo"),
   openRepo: (path) => invoke("open_repo", { path }),
@@ -82,11 +98,7 @@ const tauri: Bridge = {
   runFiles: (path, commit) => invoke("run_files", { path, commit }),
   listEnvironments: (path) => invoke("list_environments", { path }),
   runReach: (path, commit) => invoke("run_reach", { path, commit }),
-  startRun: (path, event, onMessage) => {
-    const channel = new Channel<RunMessage>();
-    channel.onmessage = onMessage;
-    return invoke("start_run", { path, event, onMessage: channel });
-  },
+  startRun: (path, event, onMessage) => invoke("start_run", { path, event, onMessage: listening(onMessage) }),
   cancelRun: () => invoke("cancel_run"),
 };
 

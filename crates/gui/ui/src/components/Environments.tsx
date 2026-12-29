@@ -1,13 +1,16 @@
-import { Check, Copy, Undo2 } from "lucide-react";
+import { Check, Copy, Square, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { Bridge, EnvironmentView } from "@/lib/bridge";
+import type { Bridge, DeployRequest, EnvironmentView } from "@/lib/bridge";
+import { useRun } from "@/lib/useRun";
 
+import { Confirm } from "./environments/Confirm";
+import { DeployProgress } from "./environments/DeployProgress";
 import { Line } from "./environments/Line";
 import { Trip } from "./environments/Trip";
 
-/** Desplegar y volver atrás escriben en el ambiente: la ventana da el comando, no lo ejecuta. */
+/** El mismo despliegue desde una terminal. */
 function command(action: "deploy" | "rollback", path: string, environment: EnvironmentView): string {
   const confirm = environment.protected ? ` --confirm ${environment.name}` : "";
   return `vali-pipeline ${action} --repo "${path}" --environment ${environment.name}${confirm}`;
@@ -46,17 +49,27 @@ function Pending({ environment }: { environment: EnvironmentView }) {
   );
 }
 
-function Actions({ path, environment }: { path: string; environment: EnvironmentView }) {
-  const { previous, current } = environment;
+interface ActionsProps {
+  path: string;
+  environment: EnvironmentView;
+  busy: boolean;
+  onStart: (request: DeployRequest) => void;
+}
+
+function Actions({ path, environment, busy, onStart }: ActionsProps) {
+  const { previous, current, name } = environment;
+  const start = (action: DeployRequest["action"]) => (confirm: string | null) => onStart({ action, environment: name, confirm });
   return (
-    <section aria-label="Desplegar y volver atrás" className="border-l border-border px-8 py-4">
+    <section aria-label="Desplegar y volver atrás" className="scroll-thin overflow-auto border-l border-border px-8 py-4">
       <h3 className="m-0 text-base font-bold">Llevar a {environment.name}</h3>
-      <p className="m-0 text-xs text-muted-foreground">Despliega la rama {environment.branch}. Córrelo en una terminal.</p>
+      <p className="m-0 text-xs text-muted-foreground">Despliega la rama {environment.branch}, que debe estar al día con el remoto.</p>
+      <Confirm key={`go-${name}`} label={`Llevar a ${name}`} environment={environment} busy={busy} onConfirm={start("deploy")} />
       <CopyCommand key={`deploy-${environment.name}`} text={command("deploy", path, environment)} />
       <h3 className="m-0 mt-6 flex items-center gap-2 text-base font-bold"><Undo2 size={16} /> Marcha atrás</h3>
       {previous && current ? (
         <>
           <p className="m-0 text-xs text-muted-foreground">De sha-{current.commit} a <span className="font-mono text-bad">sha-{previous.commit}</span>, sin reconstruir. Las migraciones no se deshacen.</p>
+          <Confirm key={`back-${name}`} label="Volver a la anterior" environment={environment} busy={busy} onConfirm={start("rollback")} danger />
           <CopyCommand key={`rollback-${environment.name}`} text={command("rollback", path, environment)} />
         </>
       ) : (
@@ -66,17 +79,28 @@ function Actions({ path, environment }: { path: string; environment: Environment
   );
 }
 
-function useEnvironments(bridge: Bridge, path: string) {
+/** `changed` vuelve a leerlos: al terminar un despliegue cambia lo que hay puesto. */
+function useEnvironments(bridge: Bridge, path: string, changed: string) {
   const [environments, setEnvironments] = useState<EnvironmentView[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     bridge.listEnvironments(path).then(setEnvironments, (e) => setError(String(e)));
-  }, [bridge, path]);
+  }, [bridge, path, changed]);
   return { environments, error };
 }
 
-export function Environments({ bridge, path }: { bridge: Bridge; path: string }) {
-  const { environments, error } = useEnvironments(bridge, path);
+interface Props {
+  bridge: Bridge;
+  path: string;
+  onBusy: (busy: boolean) => void;
+  /** Al volver a la pestaña se relee: pudo haber despliegues desde la terminal. */
+  visible?: boolean;
+}
+
+export function Environments({ bridge, path, onBusy, visible = true }: Props) {
+  const deploy = useRun(bridge);
+  const { environments, error } = useEnvironments(bridge, path, `${deploy.state}-${visible}`);
+  useEffect(() => onBusy(deploy.busy), [deploy.busy, onBusy]);
   const [selected, setSelected] = useState(0);
   if (error) return <p role="alert" className="px-12 text-bad">{error}</p>;
   if (!environments) return null;
@@ -87,9 +111,16 @@ export function Environments({ bridge, path }: { bridge: Bridge; path: string })
       <h1 className="m-0 px-12 pt-2 font-display text-3xl font-extrabold">Dónde está cada cambio</h1>
       <Line environments={environments} selected={selected} onSelect={setSelected} />
       <Trip steps={environment.steps} />
+      {deploy.state !== "idle" && <DeployProgress deploy={deploy} />}
+      {deploy.status && deploy.state === "idle" && <p role="alert" className="px-12 py-2 text-bad">{deploy.status}</p>}
+      {deploy.busy && (
+        <Button variant="outline" size="sm" className="mx-12 mt-2 w-fit border-bad text-bad" onClick={deploy.cancel}>
+          <Square /> Cancelar
+        </Button>
+      )}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
         <Pending environment={environment} />
-        <Actions path={path} environment={environment} />
+        <Actions path={path} environment={environment} busy={deploy.busy} onStart={(request) => void deploy.launch((onMessage) => bridge.startDeploy(path, request, onMessage))} />
       </div>
     </div>
   );

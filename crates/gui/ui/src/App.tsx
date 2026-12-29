@@ -136,7 +136,10 @@ function Body({ bridge, repo, view, onBusy }: PipelineProps & { view: View }) {
       {/* Oculta en lugar de desmontada: una corrida en marcha no se pierde al mirar el historial */}
       <div className={cn("flex min-h-0 flex-1 flex-col", view !== "pipeline" && "hidden")}><Pipeline key={repo.path} bridge={bridge} repo={repo} onBusy={onBusy} /></div>
       {view === "history" && <History bridge={bridge} path={repo.path} runs={repo.runs} />}
-      {view === "environments" && <Environments key={repo.path} bridge={bridge} path={repo.path} />}
+      {/* También oculta en lugar de desmontada: un despliegue en marcha no se pierde al cambiar de pestaña */}
+      <div className={cn("flex min-h-0 flex-1 flex-col", view !== "environments" && "hidden")}>
+        <Environments key={repo.path} bridge={bridge} path={repo.path} onBusy={onBusy} visible={view === "environments"} />
+      </div>
     </>
   );
 }

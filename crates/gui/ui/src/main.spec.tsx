@@ -3,7 +3,8 @@ import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 describe("main", () => {
-  it("monta la aplicación en #root", async () => {
+  // Importa la aplicación entera: la primera vez puede pasar de los 5 s por defecto
+  it("monta la aplicación en #root", { timeout: 20_000 }, async () => {
     document.body.innerHTML = '<div id="root"></div>';
 
     await import("./main");

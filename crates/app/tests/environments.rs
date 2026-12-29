@@ -111,3 +111,22 @@ fn a_commit_says_how_far_it_got() {
     assert!(!reach(&third));
     assert!(!reach("--all"), "no puede colarse como opción de git");
 }
+
+#[test]
+fn the_deploy_command_only_takes_known_actions_and_environments() {
+    let dir = repo();
+    let command = |action: &str, environment: &str, confirm: Option<&str>| {
+        vali_app::deploy_command(Path::new("cli"), dir.path(), action, environment, confirm)
+            .map(|c| c.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>())
+    };
+
+    let args = command("rollback", "oficina", Some("oficina")).unwrap();
+
+    assert_eq!(args[0], "rollback");
+    assert!(args.windows(2).any(|w| w == ["--environment", "oficina"]));
+    assert!(args.windows(2).any(|w| w == ["--confirm", "oficina"]));
+    assert!(args.contains(&"--events".to_owned()) && args.contains(&"--cancel-on-stdin".to_owned()));
+    assert!(!command("deploy", "oficina", None).unwrap().contains(&"--confirm".to_owned()));
+    assert!(command("clean", "oficina", None).is_err());
+    assert!(command("deploy", "--force-local", None).is_err());
+}
