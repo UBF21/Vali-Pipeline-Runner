@@ -146,7 +146,7 @@ pub fn execute(location: &Location, plan: &ExecutionPlan, execution: Execution) 
     };
     let report = DockerEngine.run(plan, &context, &on_event).map_err(engine_exit)?;
     reporter.summary(&report, &plan.omitted);
-    if let Some(id) = recorder.save(&location.repo, sha, &label, &report) {
+    if let Some(id) = recorder.save(plan, &location.repo, sha, &label, &report) {
         println!("Guardada como corrida #{id} (`vali-pipeline logs {id}`)");
     }
     Ok(report)

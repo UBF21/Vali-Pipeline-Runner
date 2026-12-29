@@ -1,0 +1,2 @@
+ALTER TABLE stages ADD COLUMN offset_millis BIGINT;
+ALTER TABLE stages ADD COLUMN depends_on TEXT NOT NULL DEFAULT '';

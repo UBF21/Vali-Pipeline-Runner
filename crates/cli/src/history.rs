@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use vali_core::history::{RunRecord, RunStore, StageRecord};
+use vali_core::plan::ExecutionPlan;
 use vali_core::ports::{RunEvent, RunReport, StageStatus};
 use vali_history_sqlite::SqliteStore;
 
@@ -24,15 +25,22 @@ fn database(repo: &Path) -> PathBuf {
 pub struct Recorder {
     started_at: i64,
     logs: Mutex<HashMap<String, VecDeque<String>>>,
+    clock: Instant,
+    offsets: Mutex<HashMap<String, i64>>,
 }
 
 impl Recorder {
     pub fn start() -> Self {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-        Self { started_at: i64::try_from(now).unwrap_or_default(), logs: Mutex::default() }
+        let started_at = i64::try_from(now).unwrap_or_default();
+        Self { started_at, logs: Mutex::default(), clock: Instant::now(), offsets: Mutex::default() }
     }
 
     pub fn observe(&self, event: &RunEvent) {
+        if let RunEvent::StageStarted { stage } = event {
+            let offset = i64::try_from(self.clock.elapsed().as_millis()).unwrap_or(i64::MAX);
+            self.offsets.lock().unwrap_or_else(PoisonError::into_inner).insert(stage.clone(), offset);
+        }
         let (stage, line) = match event {
             RunEvent::Output { stage, line } => (stage, line.clone()),
             RunEvent::StepStarted { stage, step } => (stage, format!("── {step}")),
@@ -48,12 +56,23 @@ impl Recorder {
     }
 
     /// Solo en repos que usan la herramienta: no crea carpetas en repos ajenos.
-    pub fn save(self, repo: &Path, commit: String, event: &str, report: &RunReport) -> Option<i32> {
+    pub fn save(
+        self,
+        plan: &ExecutionPlan,
+        repo: &Path,
+        commit: String,
+        event: &str,
+        report: &RunReport,
+    ) -> Option<i32> {
         if !repo.join(DIRECTORY).is_dir() {
             return None;
         }
         let mut logs = self.logs.into_inner().unwrap_or_else(PoisonError::into_inner);
+        let offsets = self.offsets.into_inner().unwrap_or_else(PoisonError::into_inner);
+        let depends_on = |name: &str| plan.stages.iter().find(|p| p.name == name).map(|p| p.depends_on.clone());
         let stage = |s: &vali_core::ports::StageReport| StageRecord {
+            offset_millis: offsets.get(&s.name).copied(),
+            depends_on: depends_on(&s.name).unwrap_or_default(),
             name: s.name.clone(),
             status: label(s.status).to_owned(),
             millis: i64::try_from(s.elapsed.as_millis()).unwrap_or(i64::MAX),

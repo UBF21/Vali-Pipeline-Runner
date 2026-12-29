@@ -53,7 +53,14 @@ fn reads_the_history_without_creating_it() {
     assert!(runs(dir.path()).unwrap().is_empty());
     assert!(!database.exists(), "abrir un repo no escribe en él");
 
-    let stage = StageRecord { name: "calidad".into(), status: "correcto".into(), millis: 1500, log: "hola".into() };
+    let stage = StageRecord {
+        name: "calidad".into(),
+        status: "correcto".into(),
+        millis: 1500,
+        log: "hola".into(),
+        offset_millis: Some(0),
+        depends_on: Vec::new(),
+    };
     let record = RunRecord {
         started_at: 10,
         commit: "abcdef012345".into(),

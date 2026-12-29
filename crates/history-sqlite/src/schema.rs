@@ -17,5 +17,7 @@ diesel::table! {
         status -> Text,
         millis -> BigInt,
         log -> Text,
+        offset_millis -> Nullable<BigInt>,
+        depends_on -> Text,
     }
 }

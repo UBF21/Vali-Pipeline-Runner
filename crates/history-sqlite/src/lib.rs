@@ -48,6 +48,33 @@ struct NewStage<'a> {
     status: &'a str,
     millis: i64,
     log: &'a str,
+    offset_millis: Option<i64>,
+    /// Un nombre por línea.
+    depends_on: String,
+}
+
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = stages)]
+struct StageRow {
+    name: String,
+    status: String,
+    millis: i64,
+    log: String,
+    offset_millis: Option<i64>,
+    depends_on: String,
+}
+
+impl From<StageRow> for StageRecord {
+    fn from(row: StageRow) -> Self {
+        Self {
+            name: row.name,
+            status: row.status,
+            millis: row.millis,
+            log: row.log,
+            offset_millis: row.offset_millis,
+            depends_on: row.depends_on.lines().map(str::to_owned).collect(),
+        }
+    }
 }
 
 pub struct SqliteStore {
@@ -108,16 +135,23 @@ impl RunStore for SqliteStore {
         let rows = stages::table
             .filter(stages::run_id.eq(run_id))
             .order(stages::id)
-            .select((stages::name, stages::status, stages::millis, stages::log))
-            .load::<(String, String, i64, String)>(&mut self.connection)
+            .select(StageRow::as_select())
+            .load(&mut self.connection)
             .map_err(failed)?;
-        let record = |(name, status, millis, log)| StageRecord { name, status, millis, log };
-        Ok(rows.into_iter().map(record).collect())
+        Ok(rows.into_iter().map(StageRecord::from).collect())
     }
 }
 
 fn insert_stage(connection: &mut SqliteConnection, run_id: i32, stage: &StageRecord) -> QueryResult<usize> {
-    let row = NewStage { run_id, name: &stage.name, status: &stage.status, millis: stage.millis, log: &stage.log };
+    let row = NewStage {
+        run_id,
+        name: &stage.name,
+        status: &stage.status,
+        millis: stage.millis,
+        log: &stage.log,
+        offset_millis: stage.offset_millis,
+        depends_on: stage.depends_on.join("\n"),
+    };
     diesel::insert_into(stages::table).values(row).execute(connection)
 }
 
@@ -126,7 +160,14 @@ mod tests {
     use super::*;
 
     fn record(succeeded: bool) -> RunRecord {
-        let stage = StageRecord { name: "tests".into(), status: "correcto".into(), millis: 5, log: "ok\n".into() };
+        let stage = StageRecord {
+            name: "tests".into(),
+            status: "correcto".into(),
+            millis: 5,
+            log: "ok\n".into(),
+            offset_millis: Some(1200),
+            depends_on: vec!["lint".into(), "tipos".into()],
+        };
         RunRecord {
             started_at: 1,
             commit: "abc".into(),
@@ -150,7 +191,10 @@ mod tests {
         let ids = |runs: Vec<RunSummary>| runs.iter().map(|r| r.id).collect::<Vec<_>>();
         assert_eq!(ids(store.list(false, 10).unwrap()), [second, first]);
         assert_eq!(ids(store.list(true, 10).unwrap()), [second]);
-        assert_eq!(store.stages(first).unwrap()[0].log, "ok\n");
+        let saved = store.stages(first).unwrap().remove(0);
+        assert_eq!(saved.log, "ok\n");
+        assert_eq!(saved.offset_millis, Some(1200));
+        assert_eq!(saved.depends_on, ["lint", "tipos"]);
         assert!(store.stages(999).unwrap().is_empty());
     }
 
