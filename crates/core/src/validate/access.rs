@@ -24,6 +24,10 @@ fn branches(spec: &PipelineSpec, out: &mut Vec<Finding>) {
     let mut seen = HashSet::new();
     for environment in &spec.environments {
         let (name, branch) = (&environment.name, environment.branch.as_str());
+        // La rama llega a `git fetch`: no puede leerse como una opción ni como un refspec
+        if branch.starts_with('-') || branch.contains(':') {
+            out.push(Finding::error(Rule::V07, format!("'{branch}' no es un nombre de rama")));
+        }
         if !seen.insert(branch) {
             out.push(Finding::error(Rule::V07, format!("la rama '{branch}' está en más de un environment")));
         }

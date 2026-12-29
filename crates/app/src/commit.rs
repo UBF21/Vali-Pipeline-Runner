@@ -14,7 +14,8 @@ pub struct FileChange {
 
 fn git(repo: &Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new("git");
-    command.arg("-C").arg(repo).args(args);
+    // Sin esto git devuelve las tildes escapadas y entre comillas
+    command.args(["-c", "core.quotepath=false"]).arg("-C").arg(repo).args(args);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

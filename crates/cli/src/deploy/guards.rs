@@ -26,7 +26,7 @@ pub fn committed_spec(location: &Location) -> Result<(), Exit> {
 /// Solo se despliega lo que ya está en la rama del ambiente en el remoto.
 pub fn deployable_commit(location: &Location, environment: &Environment) -> Result<String, Exit> {
     let branch = &environment.branch;
-    let fetched = git(&location.repo, &["fetch", "-q", "origin", branch]);
+    let fetched = git(&location.repo, &["fetch", "-q", "--end-of-options", "origin", branch]);
     let remote = fetched.and_then(|_| git(&location.repo, &["rev-parse", "FETCH_HEAD"]));
     let remote = remote.ok_or_else(|| {
         eprintln!("No se pudo traer origin/{branch}.");

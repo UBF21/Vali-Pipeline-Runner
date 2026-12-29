@@ -186,3 +186,16 @@ fn a_subfolder_of_a_repository_is_warned_because_the_whole_repository_runs() {
     assert!(warned(&inner));
     assert!(!warned(repo(SPEC).path()));
 }
+
+#[test]
+fn file_names_with_accents_are_shown_as_they_are() {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    std::fs::write(dir.path().join("Gestión.cs"), "uno\n").unwrap();
+    git(dir.path(), &["add", "."]);
+    git(dir.path(), &["commit", "-qm", "t"]);
+
+    let files = vali_app::run_files(dir.path(), &git(dir.path(), &["rev-parse", "HEAD"]));
+
+    assert_eq!(files[0].path, "Gestión.cs");
+}

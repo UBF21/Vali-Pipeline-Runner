@@ -89,6 +89,16 @@ fn v06_variable_missing_in_an_environment() {
 }
 
 #[test]
+fn v07_a_branch_cannot_look_like_a_git_option_or_refspec() {
+    for branch in ["--upload-pack=calc", "-q", "main:otra"] {
+        assert_breaks(Rule::V07, |s| {
+            s["environments"][0]["branch"] = json!(branch);
+            s["triggers"][1]["branches"] = json!([branch, "main"]);
+        });
+    }
+}
+
+#[test]
 fn v07_environment_branches() {
     assert_breaks(Rule::V07, |s| s["triggers"][1]["branches"] = json!(["main"]));
     assert_breaks(Rule::V07, |s| s["environments"][0]["branch"] = json!("main"));
