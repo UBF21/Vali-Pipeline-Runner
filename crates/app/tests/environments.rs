@@ -95,3 +95,19 @@ fn a_rollback_goes_back_to_the_version_before() {
     assert!(view.previous.is_none());
     assert_eq!(view.pending.len(), 1);
 }
+
+#[test]
+fn a_commit_says_how_far_it_got() {
+    let dir = repo();
+    let first = commit(dir.path(), "uno");
+    let second = commit(dir.path(), "dos");
+    record(dir.path(), &second, "deploy oficina", true);
+    let third = commit(dir.path(), "tres");
+
+    let reach = |sha: &str| vali_app::reach(dir.path(), sha).unwrap().remove(0).reached;
+
+    assert!(reach(&first), "va incluido en lo desplegado");
+    assert!(reach(&second[..7]));
+    assert!(!reach(&third));
+    assert!(!reach("--all"), "no puede colarse como opción de git");
+}

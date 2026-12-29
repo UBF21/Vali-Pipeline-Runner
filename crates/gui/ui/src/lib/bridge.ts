@@ -53,6 +53,11 @@ export interface EnvironmentView {
   steps: string[];
 }
 
+export interface Reach {
+  name: string;
+  reached: boolean;
+}
+
 export type RunMessage = { kind: "line"; text: string } | { kind: "finished"; code: number | null };
 
 export interface Bridge {
@@ -63,6 +68,7 @@ export interface Bridge {
   runLog(path: string, run: number): Promise<StageLog[]>;
   runFiles(path: string, commit: string): Promise<FileChange[]>;
   listEnvironments(path: string): Promise<EnvironmentView[]>;
+  runReach(path: string, commit: string): Promise<Reach[]>;
   startRun(path: string, event: string, onMessage: (message: RunMessage) => void): Promise<void>;
   cancelRun(): Promise<void>;
 }
@@ -75,6 +81,7 @@ const tauri: Bridge = {
   runLog: (path, run) => invoke("run_log", { path, run }),
   runFiles: (path, commit) => invoke("run_files", { path, commit }),
   listEnvironments: (path) => invoke("list_environments", { path }),
+  runReach: (path, commit) => invoke("run_reach", { path, commit }),
   startRun: (path, event, onMessage) => {
     const channel = new Channel<RunMessage>();
     channel.onmessage = onMessage;

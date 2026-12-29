@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-use vali_app::{Canceller, EnvironmentView, FileChange, Overview, RunView, Session, StageLog, run_command};
+use vali_app::{Canceller, EnvironmentView, FileChange, Overview, Reach, RunView, Session, StageLog, run_command};
 
 /// Una sola corrida a la vez; aquí queda cómo cancelarla.
 #[derive(Default)]
@@ -58,6 +58,11 @@ fn run_log(path: String, run: i32) -> Result<Vec<StageLog>, String> {
 #[tauri::command(async)]
 fn list_environments(path: String) -> Result<Vec<EnvironmentView>, String> {
     vali_app::environments(Path::new(&path))
+}
+
+#[tauri::command(async)]
+fn run_reach(path: String, commit: String) -> Result<Vec<Reach>, String> {
+    vali_app::reach(Path::new(&path), &commit)
 }
 
 #[tauri::command(async)]
@@ -121,6 +126,7 @@ fn main() {
             list_runs,
             run_log,
             run_files,
+            run_reach,
             list_environments,
             start_run,
             cancel_run

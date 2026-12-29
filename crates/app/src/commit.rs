@@ -64,6 +64,11 @@ pub(crate) fn between(repo: &Path, from: &str, branch: &str, limit: usize) -> Ve
     text.lines().filter_map(commit).collect()
 }
 
+/// `commit` está contenido en `other`.
+pub(crate) fn is_ancestor(repo: &Path, commit: &str, other: &str) -> bool {
+    is_hash(commit) && is_hash(other) && git(repo, &["merge-base", "--is-ancestor", commit, other]).is_some()
+}
+
 /// Asunto y autor; vacíos si no se pueden leer.
 pub(crate) fn describe(repo: &Path, commit: &str) -> (String, String) {
     let text = is_hash(commit).then(|| git(repo, &["log", "-1", "--format=%s%x00%an", commit, "--"])).flatten();

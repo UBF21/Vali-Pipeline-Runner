@@ -69,6 +69,21 @@ fn place(environment: &Environment) -> (&'static str, String) {
     (kind, place)
 }
 
+#[derive(Debug, Serialize)]
+pub struct Reach {
+    pub name: String,
+    /// Lo que hay puesto en el ambiente incluye el commit.
+    pub reached: bool,
+}
+
+pub fn reach(repo: &Path, commit: &str) -> Result<Vec<Reach>, String> {
+    let view = |e: EnvironmentView| {
+        let reached = e.current.as_ref().is_some_and(|c| commit::is_ancestor(repo, commit, &c.commit));
+        Reach { name: e.name, reached }
+    };
+    Ok(environments(repo)?.into_iter().map(view).collect())
+}
+
 pub fn environments(repo: &Path) -> Result<Vec<EnvironmentView>, String> {
     let spec = load(repo)?;
     let runs = match history(repo)? {

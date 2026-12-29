@@ -47,6 +47,10 @@ const commit = (id: string, subject: string, author: string) => ({ commit: id, s
 const waiting = ["valida notas repetidas", "reconecta a Postgres", "ruta de salud", "índice único", "notas en Postgres", "imagen base nueva"];
 
 export const demo: Bridge = {
+  runReach: async () => [
+    { name: "dev", reached: true },
+    { name: "prod", reached: false },
+  ],
   listEnvironments: async () => [
     {
       name: "dev",

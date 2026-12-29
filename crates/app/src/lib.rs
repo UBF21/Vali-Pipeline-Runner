@@ -13,7 +13,7 @@ use vali_core::validate::{Level, has_errors, validate};
 use vali_history_sqlite::SqliteStore;
 
 pub use commit::{Commit, FileChange, run_files};
-pub use environments::{Deployed, EnvironmentView, environments};
+pub use environments::{Deployed, EnvironmentView, Reach, environments, reach};
 pub use session::{Canceller, Session, run_command};
 
 const DIRECTORY: &str = ".vali-pipeline";

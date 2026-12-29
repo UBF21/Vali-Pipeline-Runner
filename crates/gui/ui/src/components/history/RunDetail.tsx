@@ -4,6 +4,7 @@ import type { Bridge, FileChange, RunView, StageLog } from "@/lib/bridge";
 import { compare, median, previousOf, timeline } from "@/lib/history";
 
 import { Lanes } from "./Lanes";
+import { ReachLine } from "./ReachLine";
 import { Comparison, Facts, Files } from "./Panels";
 import { RESULT, title } from "./RunList";
 
@@ -81,6 +82,7 @@ export function RunDetail({ bridge, path, runs, run }: Props) {
       <Head run={run} />
       <Facts run={run} lanes={lanes} middle={median(runs.map((r) => r.seconds))} />
       <Lanes lanes={lanes} onPick={setPicked} />
+      <ReachLine key={run.commit} bridge={bridge} path={path} commit={run.commit} />
       {shown && <Output stage={shown} />}
       <div className="grid border-t border-border lg:grid-cols-[1.15fr_1fr]">
         <Comparison changes={compare(stages, before)} previous={previous?.id} />
