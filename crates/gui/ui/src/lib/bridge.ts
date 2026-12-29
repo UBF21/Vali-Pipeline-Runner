@@ -1,0 +1,56 @@
+/** Las órdenes de la ventana (crates/gui/src/main.rs). En el navegador, en desarrollo, responde un doble. */
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+export interface Overview {
+  name: string;
+  valid: boolean;
+  findings: { level: "error" | "warning"; text: string }[];
+  stages: { name: string; dependsOn: string[]; events: string[]; access: string }[];
+}
+
+export interface RunView {
+  id: number;
+  started_at: number;
+  commit: string;
+  event: string;
+  result: "correcta" | "falló" | "cancelada";
+}
+
+export interface StageLog {
+  name: string;
+  status: string;
+  seconds: number;
+  log: string;
+}
+
+export type RunMessage = { kind: "line"; text: string } | { kind: "finished"; code: number | null };
+
+export interface Bridge {
+  initialRepo(): Promise<string | null>;
+  pickRepo(): Promise<string | null>;
+  openRepo(path: string): Promise<Overview>;
+  listRuns(path: string): Promise<RunView[]>;
+  runLog(path: string, run: number): Promise<StageLog[]>;
+  startRun(path: string, event: string, onMessage: (message: RunMessage) => void): Promise<void>;
+  cancelRun(): Promise<void>;
+}
+
+const tauri: Bridge = {
+  initialRepo: () => invoke("initial_repo"),
+  pickRepo: () => invoke("pick_repo"),
+  openRepo: (path) => invoke("open_repo", { path }),
+  listRuns: (path) => invoke("list_runs", { path }),
+  runLog: (path, run) => invoke("run_log", { path, run }),
+  startRun: (path, event, onMessage) => {
+    const channel = new Channel<RunMessage>();
+    channel.onmessage = onMessage;
+    return invoke("start_run", { path, event, onMessage: channel });
+  },
+  cancelRun: () => invoke("cancel_run"),
+};
+
+export async function loadBridge(): Promise<Bridge> {
+  // El doble no entra en la aplicación construida: la condición es falsa al compilar
+  if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) return (await import("./demo")).demo;
+  return tauri;
+}

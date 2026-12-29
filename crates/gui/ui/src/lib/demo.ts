@@ -1,0 +1,71 @@
+/** Un repo de mentira para ver la interfaz en el navegador mientras se desarrolla. */
+import type { Bridge, RunMessage } from "./bridge";
+
+const stages = [
+  { name: "revision-estatica", dependsOn: [] },
+  { name: "calidad", dependsOn: [] },
+  { name: "integracion", dependsOn: [] },
+  { name: "imagen", dependsOn: [] },
+  { name: "publicar", dependsOn: ["revision-estatica", "calidad", "integracion", "imagen"] },
+];
+
+const start = (stage: string, step: string) => [
+  { type: "stageStarted", stage },
+  { type: "stepStarted", stage, step },
+];
+const out = (stage: string, line: string) => ({ type: "output", stage, line });
+const end = (stage: string, status: string, seconds: number) => [
+  { type: "stepFinished", stage, step: "", ok: status === "passed", seconds },
+  { type: "stageFinished", stage, status, seconds },
+];
+
+// Cada grupo llega con medio segundo de diferencia
+const script: object[][] = [
+  [{ type: "plan", stages, omitted: [] }],
+  [...start("revision-estatica", "Secretos"), ...start("calidad", "Tests")],
+  [out("revision-estatica", "sin secretos"), out("calidad", "✔ acepta una nota normal")],
+  [...end("revision-estatica", "passed", 58), ...start("integracion", "Tests de integración")],
+  [...end("calidad", "passed", 89), ...start("imagen", "BuildImage")],
+  [out("integracion", "✔ crea una nota y la devuelve"), out("imagen", "#7 [4/6] RUN npm ci --omit=dev")],
+  [out("integracion", "● rechaza una nota repetida")],
+];
+
+let timer: ReturnType<typeof setInterval> | undefined;
+let listener: ((message: RunMessage) => void) | undefined;
+
+function play(onMessage: (message: RunMessage) => void) {
+  listener = onMessage;
+  let next = 0;
+  timer = setInterval(() => {
+    const group = script[next++];
+    if (!group) return clearInterval(timer);
+    for (const event of group) onMessage({ kind: "line", text: JSON.stringify(event) });
+  }, 500);
+}
+
+export const demo: Bridge = {
+  initialRepo: async () => "C:/demo/demo-api",
+  pickRepo: async () => "C:/demo/demo-api",
+  openRepo: async () => ({
+    name: "demo-api",
+    valid: true,
+    findings: [],
+    stages: stages.map((s) => ({ ...s, events: ["pullRequest", "push", "manual"], access: "none" })),
+  }),
+  listRuns: async () => [
+    { id: 2, started_at: 1_798_400_000, commit: "b81e0d2", event: "Push", result: "correcta" },
+    { id: 1, started_at: 1_798_300_000, commit: "7a10c3f", event: "PullRequest", result: "falló" },
+  ],
+  runLog: async (_, run) =>
+    stages.map((s, i) => ({
+      name: s.name,
+      status: run === 1 && i === 1 ? "falló" : "correcto",
+      seconds: [58, 89, 63, 70, 20][i] ?? 10,
+      log: "── Tests\n✔ acepta una nota normal\n3 pruebas, 0 fallos",
+    })),
+  startRun: async (_, __, onMessage) => play(onMessage),
+  cancelRun: async () => {
+    clearInterval(timer);
+    listener?.({ kind: "finished", code: 130 });
+  },
+};

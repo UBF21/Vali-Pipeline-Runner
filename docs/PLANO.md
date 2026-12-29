@@ -267,7 +267,9 @@ Cada una se cierra al cumplir su criterio, no por fecha.
 
 ### Estado de la 1.0
 
-**26 dic 2026:** primera porción. `cargo build -p vali-pipeline-gui -p vali-pipeline-runner` y `target/debug/vali-pipeline-gui [carpeta]` abren un repo, muestran stages, validación e historial, y corren el pipeline con salida en vivo y cancelación (la ventana ejecuta la CLI con `--cancel-on-stdin`; si la ventana muere, la corrida se cancela y limpia). Sin despliegue ni rollback. **La interfaz es provisional y sin estilos: el diseño visual está por decidir.**
+**29 dic 2026:** la interfaz es React con Vite, Tailwind, shadcn, lucide y Motion (`crates/gui/ui`), siguiendo `docs/diseno`. Hechos: corrida en vivo (mapa calculado del grafo, «Ahora mismo», consola) e historial básico. Faltan: el historial completo del diseño, Ambientes, la agrupación de muchos stages y las vías de la nube. Antes de compilar la aplicación: `npm ci && npm run build` en `crates/gui/ui`.
+
+**26 dic 2026:** primera porción. `cargo build -p vali-pipeline-gui -p vali-pipeline-runner` y `target/debug/vali-pipeline-gui [carpeta]` abren un repo, muestran stages, validación e historial, y corren el pipeline con salida en vivo y cancelación (la ventana ejecuta la CLI con `--cancel-on-stdin`; si la ventana muere, la corrida se cancela y limpia). Sin despliegue ni rollback.
 
 ### Prueba de la 0.5
 

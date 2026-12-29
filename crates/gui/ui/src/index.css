@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/* Paleta del diseño aprobado (docs/diseno). Los nombres de shadcn apuntan a ella. */
+:root {
+  --background: #fbfbfc;
+  --foreground: #1f2328;
+  --muted-foreground: #5d5e69;
+  --rail: #d8dce2;
+  --local: #4a6f8a;
+  --cloud: #8b93a7;
+  --busy: #a8793a;
+  --bad: #a8504a;
+  --good: #4f7d62;
+  --timeout: #6b6288;
+  --muted: #eef0f3;
+  --accent: #eef0f3;
+  --accent-foreground: #1f2328;
+  --primary: #1f2328;
+  --primary-foreground: #ffffff;
+  --border: #e3e6ea;
+  --input: #d8dce2;
+  --ring: #2f4f7f;
+  --radius: 0.625rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #16171d;
+    --foreground: #f1f1f5;
+    --muted-foreground: #9a9ba6;
+    --rail: #383a46;
+    --muted: #23242d;
+    --accent: #23242d;
+    --accent-foreground: #f1f1f5;
+    --primary: #f1f1f5;
+    --primary-foreground: #16171d;
+    --border: #2b2d38;
+    --input: #383a46;
+    --ring: #8fabbf;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--bad);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-rail: var(--rail);
+  --color-local: var(--local);
+  --color-busy: var(--busy);
+  --color-bad: var(--bad);
+  --color-good: var(--good);
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-display: "Bricolage Grotesque Variable", var(--font-sans);
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button {
+  cursor: pointer;
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #b7c7d4 transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -17,3 +17,5 @@ pruebas/vps/aws/terraform.tfvars
 
 # Lo genera tauri-build
 crates/gui/gen/
+/crates/gui/ui/node_modules/
+/crates/gui/ui/dist/
