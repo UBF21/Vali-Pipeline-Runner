@@ -1,97 +1,63 @@
-import { Ban, Check, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
+import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import type { Bridge, RunView, StageLog } from "@/lib/bridge";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { Bridge, RunView } from "@/lib/bridge";
+import { median } from "@/lib/history";
 import { clock } from "@/lib/status";
-import { cn } from "@/lib/utils";
 
-const RESULT = {
-  correcta: { icon: Check, color: "var(--local)" },
-  falló: { icon: X, color: "var(--bad)" },
-  cancelada: { icon: Ban, color: "var(--cloud)" },
-};
+import { RunChart } from "./history/RunChart";
+import { RunDetail } from "./history/RunDetail";
+import { RunList } from "./history/RunList";
 
-function Row({ run, index, open, onOpen }: { run: RunView; index: number; open: boolean; onOpen: () => void }) {
-  const { icon: Icon, color } = RESULT[run.result];
-  return (
-    <motion.li initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(index, 9) * 0.035, duration: 0.26 }}>
-      <button type="button" onClick={onOpen} aria-pressed={open} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left", open && "bg-muted")}>
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }}>
-          <Icon size={15} strokeWidth={3} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-mono font-semibold">{run.commit}</span>
-          <span className="block truncate text-xs text-muted-foreground">#{run.id} {run.event}, {new Date(run.started_at * 1000).toLocaleString()}</span>
-        </span>
-        <span className="text-xs font-bold" style={{ color }}>{run.result}</span>
-      </button>
-    </motion.li>
-  );
+const FILTERS = { todas: "Todas", correcta: "Correctas", falló: "Fallidas" };
+
+function matches(run: RunView, filter: string, query: string): boolean {
+  if (filter !== "todas" && run.result !== filter) return false;
+  return `${run.subject} ${run.author} ${run.commit}`.toLowerCase().includes(query.trim().toLowerCase());
 }
 
-function Detail({ stages }: { stages: StageLog[] }) {
-  const longest = Math.max(1, ...stages.map((s) => s.seconds));
-  return (
-    <div className="scroll-thin min-w-0 flex-1 overflow-auto px-8 py-4">
-      {stages.map((s) => (
-        <details key={s.name} className="border-b border-border py-2">
-          <summary className="grid cursor-pointer grid-cols-[180px_minmax(0,1fr)_60px_120px] items-center gap-4">
-            <span className="truncate font-semibold">{s.name}</span>
-            <span className="h-2 rounded-full bg-rail">
-              <motion.span className="block h-2 rounded-full bg-local" initial={{ width: 0 }} animate={{ width: `${(s.seconds / longest) * 100}%` }} />
-            </span>
-            <span className="font-mono text-xs">{clock(s.seconds)}</span>
-            <span className="text-xs text-muted-foreground">{s.status}</span>
-          </summary>
-          <pre className="mt-2 rounded-lg bg-[#0e0f14] p-4 font-mono text-xs whitespace-pre-wrap text-[#e8e8ee]">{s.log}</pre>
-        </details>
-      ))}
-    </div>
-  );
-}
-
-function useLog(bridge: Bridge, path: string, run: number | null) {
-  const [stages, setStages] = useState<StageLog[]>([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (run === null) return;
-    bridge.runLog(path, run).then(setStages, (e) => setError(String(e)));
-  }, [bridge, path, run]);
-  return { stages, error };
-}
-
-interface SidebarProps {
+interface BarProps {
   runs: RunView[];
-  current: number | null;
-  onOpen: (run: number) => void;
+  filter: string;
+  onFilter: (filter: string) => void;
+  query: string;
+  onQuery: (query: string) => void;
 }
 
-function Sidebar({ runs, current, onOpen }: SidebarProps) {
-  const [wide, setWide] = useState(true);
+function Bar({ runs, filter, onFilter, query, onQuery }: BarProps) {
+  const green = runs.filter((r) => r.result === "correcta").length;
   return (
-      <motion.aside className="scroll-thin shrink-0 overflow-auto border-r border-border" animate={{ width: wide ? 380 : 64 }} transition={{ duration: 0.25 }}>
-        <div className="flex items-center justify-between p-3">
-          {wide && <strong>{runs.length} corridas</strong>}
-          <Button variant="ghost" size="icon" onClick={() => setWide(!wide)} aria-label={wide ? "Colapsar la lista" : "Abrir la lista"}>
-            {wide ? <PanelLeftClose /> : <PanelLeftOpen />}
-          </Button>
-        </div>
-        {wide && <ul className="m-0 list-none px-2 pb-4">{runs.map((run, i) => <Row key={run.id} run={run} index={i} open={run.id === current} onOpen={() => onOpen(run.id)} />)}</ul>}
-      </motion.aside>
+    <div className="flex shrink-0 flex-wrap items-center gap-6 px-12 py-2">
+      <h1 className="m-0 font-display text-3xl font-extrabold">Historial</h1>
+      <span><strong className="text-lg">{green} de {runs.length}</strong> <span className="text-muted-foreground">en verde</span></span>
+      <span><strong className="text-lg">{clock(median(runs.map((r) => r.seconds)))}</strong> <span className="text-muted-foreground">de mediana</span></span>
+      <ToggleGroup type="single" variant="outline" size="sm" className="ml-auto" value={filter} onValueChange={(v) => v && onFilter(v)} aria-label="Resultado">
+        {Object.entries(FILTERS).map(([id, label]) => <ToggleGroupItem key={id} value={id} className="px-3">{label}</ToggleGroupItem>)}
+      </ToggleGroup>
+      <label className="flex h-9 items-center gap-2 rounded-full border border-input px-3">
+        <Search size={14} className="text-muted-foreground" />
+        <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder="Buscar commit o autor" aria-label="Buscar commit o autor" className="w-44 bg-transparent outline-none" />
+      </label>
+    </div>
   );
 }
 
 export function History({ bridge, path, runs }: { bridge: Bridge; path: string; runs: RunView[] }) {
   const [open, setOpen] = useState<number | null>(null);
-  const current = open ?? runs[0]?.id ?? null;
-  const { stages, error } = useLog(bridge, path, current);
+  const [filter, setFilter] = useState("todas");
+  const [query, setQuery] = useState("");
+  const shown = runs.filter((run) => matches(run, filter, query));
+  const current = shown.find((r) => r.id === open) ?? shown[0];
+  if (!runs.length) return <p className="px-12 text-muted-foreground">Este repo todavía no tiene corridas.</p>;
   return (
-    <div className="flex min-h-0 flex-1 border-t border-border">
-      <Sidebar runs={runs} current={current} onOpen={setOpen} />
-      {error ? <p role="alert" className="px-8 text-bad">{error}</p> : <Detail stages={stages} />}
-      {!runs.length && <p className="px-8 text-muted-foreground">Este repo todavía no tiene corridas.</p>}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <Bar runs={runs} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} />
+      <RunChart runs={shown} current={current?.id ?? null} onOpen={setOpen} />
+      <div className="flex min-h-0 flex-1">
+        <RunList runs={shown} current={current?.id ?? null} onOpen={setOpen} />
+        {current ? <RunDetail key={current.id} bridge={bridge} path={path} runs={runs} run={current} /> : <p className="px-8 text-muted-foreground">Ninguna corrida coincide.</p>}
+      </div>
     </div>
   );
 }

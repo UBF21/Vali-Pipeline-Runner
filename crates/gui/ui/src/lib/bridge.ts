@@ -14,6 +14,15 @@ export interface RunView {
   commit: string;
   event: string;
   result: "correcta" | "falló" | "cancelada";
+  seconds: number;
+  subject: string;
+  author: string;
+}
+
+export interface FileChange {
+  path: string;
+  added: number;
+  removed: number;
 }
 
 export interface StageLog {
@@ -21,6 +30,8 @@ export interface StageLog {
   status: string;
   seconds: number;
   log: string;
+  offset: number | null;
+  depends_on: string[];
 }
 
 export type RunMessage = { kind: "line"; text: string } | { kind: "finished"; code: number | null };
@@ -31,6 +42,7 @@ export interface Bridge {
   openRepo(path: string): Promise<Overview>;
   listRuns(path: string): Promise<RunView[]>;
   runLog(path: string, run: number): Promise<StageLog[]>;
+  runFiles(path: string, commit: string): Promise<FileChange[]>;
   startRun(path: string, event: string, onMessage: (message: RunMessage) => void): Promise<void>;
   cancelRun(): Promise<void>;
 }
@@ -41,6 +53,7 @@ const tauri: Bridge = {
   openRepo: (path) => invoke("open_repo", { path }),
   listRuns: (path) => invoke("list_runs", { path }),
   runLog: (path, run) => invoke("run_log", { path, run }),
+  runFiles: (path, commit) => invoke("run_files", { path, commit }),
   startRun: (path, event, onMessage) => {
     const channel = new Channel<RunMessage>();
     channel.onmessage = onMessage;

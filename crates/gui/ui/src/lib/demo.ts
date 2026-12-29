@@ -53,16 +53,22 @@ export const demo: Bridge = {
     stages: stages.map((s) => ({ ...s, events: ["pullRequest", "push", "manual"], access: "none" })),
   }),
   listRuns: async () => [
-    { id: 2, started_at: 1_798_400_000, commit: "b81e0d2", event: "Push", result: "correcta" },
-    { id: 1, started_at: 1_798_300_000, commit: "7a10c3f", event: "PullRequest", result: "falló" },
+    { id: 2, started_at: 1_798_400_000, commit: "b81e0d2", event: "Push", result: "correcta", seconds: 179, subject: "reconecta a Postgres", author: "Juan Mora" },
+    { id: 1, started_at: 1_798_300_000, commit: "7a10c3f", event: "Push", result: "falló", seconds: 96, subject: "primer test", author: "Lía Paz" },
   ],
   runLog: async (_, run) =>
     stages.map((s, i) => ({
       name: s.name,
+      depends_on: s.dependsOn,
+      offset: [0, 0, 58, 89, 159][i] ?? 0,
       status: run === 1 && i === 1 ? "falló" : "correcto",
-      seconds: [58, 89, 63, 70, 20][i] ?? 10,
+      seconds: ([58, 89, 63, 70, 20][i] ?? 10) + (run === 1 ? 6 : 0),
       log: "── Tests\n✔ acepta una nota normal\n3 pruebas, 0 fallos",
     })),
+  runFiles: async () => [
+    { path: "src/notas.js", added: 34, removed: 6 },
+    { path: "test/unit.test.js", added: 12, removed: 0 },
+  ],
   startRun: async (_, __, onMessage) => play(onMessage),
   cancelRun: async () => {
     clearInterval(timer);
