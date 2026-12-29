@@ -11,7 +11,7 @@ describe("StationFx", () => {
     expect(veil("red", 10)).toBe("color-mix(in srgb, red 10%, transparent)");
   });
 
-  it("una vía en marcha lleva además la estela que la recorre", () => {
+  it("una vía en marcha lleva además las capas de agua", () => {
     const paths = (running: boolean) =>
       render(
         <svg>
@@ -19,7 +19,7 @@ describe("StationFx", () => {
         </svg>,
       ).container.querySelectorAll("path").length;
 
-    expect([paths(false), paths(true)]).toEqual([2, 6]);
+    expect([paths(false), paths(true)]).toEqual([2, 5]);
   });
 
   it("los adornos de la estación no se anuncian al lector de pantalla", () => {

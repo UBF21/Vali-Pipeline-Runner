@@ -40,51 +40,42 @@ export function Burst({ color }: { color: string }) {
   );
 }
 
-/** Los tramos de la estela, del más largo y tenue al más corto y pleno; todos con la misma cabeza. */
-const TAIL = [
-  { length: 30, amount: 35 },
-  { length: 18, amount: 65 },
-  { length: 8, amount: 100 },
+/** Capas del caudal: corren a distinta velocidad para que el agua no se vea como un patrón repetido. */
+const CURRENTS = [
+  { dash: 30, gap: 30, width: 6, light: 38, blur: 2.5, seconds: 1.3 },
+  { dash: 14, gap: 30, width: 2.5, light: 55, blur: 0.8, seconds: 0.8 },
+  { dash: 0.1, gap: 29, width: 2.5, light: 65, blur: 0, seconds: 0.6 },
 ];
 
-function Comet({ path, color }: { path: string; color: string }) {
+function Water({ path, color }: { path: string; color: string }) {
   return (
     <>
-      {TAIL.map(({ length, amount }) => (
+      {CURRENTS.map(({ dash, gap, width, light, blur, seconds }) => (
         <path
-          key={length}
+          key={dash}
           d={path}
-          pathLength={100}
-          stroke={veil(color, amount)}
-          strokeWidth={6}
-          strokeDasharray={`${length} ${100 - length}`}
-          style={{ "--from": length, animation: "glide 1.8s linear infinite" } as React.CSSProperties}
+          stroke={`color-mix(in srgb, white ${light}%, ${color})`}
+          strokeWidth={width}
+          strokeDasharray={`${dash} ${gap}`}
+          style={{ "--cycle": `${dash + gap}px`, filter: `blur(${blur}px)`, animation: `stream ${seconds}s linear infinite` } as React.CSSProperties}
         />
       ))}
-      <path
-        d={path}
-        pathLength={100}
-        stroke="#ffffff"
-        strokeWidth={2.5}
-        strokeDasharray="0.01 99.99"
-        style={{ "--from": 0, animation: "glide 1.8s linear infinite" } as React.CSSProperties}
-      />
     </>
   );
 }
 
-/** Una vía encendida, con un velo alrededor como el de las estaciones. En marcha la recorre una estela. */
+/** Una vía encendida, con un velo alrededor como el de las estaciones. En marcha corre agua por dentro. */
 export function LitTrack({ path, color, running }: { path: string; color: string; running: boolean }) {
   const draw = {
     initial: { pathLength: 0 },
     animate: { pathLength: 1 },
-    transition: { duration: 0.55, ease: [0.23, 1, 0.32, 1] as const },
+    transition: { duration: running ? 1.1 : 0.55, ease: [0.23, 1, 0.32, 1] as const },
   };
   return (
     <g>
-      <motion.path d={path} stroke={veil(color, 12)} strokeWidth={14} {...draw} />
-      <motion.path d={path} stroke={running ? veil(color, 24) : color} strokeWidth={6} {...draw} />
-      {running && <Comet path={path} color={color} />}
+      <motion.path d={path} stroke={veil(color, running ? 22 : 12)} strokeWidth={running ? 16 : 14} {...draw} />
+      <motion.path d={path} stroke={color} strokeWidth={running ? 9 : 6} {...draw} />
+      {running && <Water path={path} color={color} />}
     </g>
   );
 }

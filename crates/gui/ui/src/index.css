@@ -82,19 +82,10 @@ button {
   cursor: pointer;
 }
 
-@keyframes flow {
+/* Cada capa avanza justo su periodo, así el ciclo no da saltos */
+@keyframes stream {
   to {
-    stroke-dashoffset: -36;
-  }
-}
-
-/* Cada tramo de la estela parte de su propio largo, así todos comparten la cabeza */
-@keyframes glide {
-  from {
-    stroke-dashoffset: var(--from);
-  }
-  to {
-    stroke-dashoffset: calc(var(--from) - 100);
+    stroke-dashoffset: calc(var(--cycle) * -1);
   }
 }
 
