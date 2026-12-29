@@ -3,8 +3,9 @@ import { MotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { Console } from "@/components/Console";
+import { Environments } from "@/components/Environments";
 import { History } from "@/components/History";
-import { MetroMap } from "@/components/MetroMap";
+import { FoldedMap } from "@/components/FoldedMap";
 import { RightNow } from "@/components/RightNow";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -15,7 +16,7 @@ import { useRepo } from "@/lib/useRepo";
 import { useRun } from "@/lib/useRun";
 import { cn } from "@/lib/utils";
 
-type View = "pipeline" | "history";
+type View = "pipeline" | "history" | "environments";
 const EVENTS = { pullRequest: "Pull request", push: "Push", manual: "Manual" };
 
 /** Antes de correr, el mapa enseña lo que correría con ese evento. */
@@ -40,7 +41,7 @@ function Header({ name, view, onView, onPick, busy }: { name?: string; view: Vie
       <span className="font-display text-lg font-extrabold">vali</span>
       {name && <span className="font-semibold">/ {name}</span>}
       <Button variant="ghost" size="sm" onClick={onPick} disabled={busy}><FolderOpen /> {name ? "Cambiar" : "Abrir un repo"}</Button>
-      <nav className="ml-auto flex gap-7 font-medium">{tab("pipeline", "Pipeline")}{tab("history", "Historial")}</nav>
+      <nav className="ml-auto flex gap-7 font-medium">{tab("pipeline", "Pipeline")}{tab("history", "Historial")}{tab("environments", "Ambientes")}</nav>
     </header>
   );
 }
@@ -120,7 +121,7 @@ function Pipeline({ bridge, repo, onBusy }: PipelineProps) {
       <Findings overview={overview} />
       <div className="scroll-thin min-h-0 flex-1 overflow-auto pb-24">
         {!stages.length && <p className="px-12 text-muted-foreground">Ningún stage corre con este evento.</p>}
-        <MetroMap stages={stages} selected={selected} now={run.now} onSelect={select} />
+        <FoldedMap stages={stages} selected={selected} now={run.now} onSelect={select} />
         <RightNow stages={stages} usual={repo.usual} now={run.now} onSelect={select} />
       </div>
       <Console open={console_} stages={stages} selected={selected} notices={run.run.notices} onSelect={setSelected} onToggle={() => setConsole(!console_)} />
@@ -135,6 +136,7 @@ function Body({ bridge, repo, view, onBusy }: PipelineProps & { view: View }) {
       {/* Oculta en lugar de desmontada: una corrida en marcha no se pierde al mirar el historial */}
       <div className={cn("flex min-h-0 flex-1 flex-col", view !== "pipeline" && "hidden")}><Pipeline key={repo.path} bridge={bridge} repo={repo} onBusy={onBusy} /></div>
       {view === "history" && <History bridge={bridge} path={repo.path} runs={repo.runs} />}
+      {view === "environments" && <Environments key={repo.path} bridge={bridge} path={repo.path} />}
     </>
   );
 }

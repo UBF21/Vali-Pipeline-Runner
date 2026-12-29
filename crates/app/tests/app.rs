@@ -172,3 +172,17 @@ fn without_start_times_or_git_the_history_still_reads() {
     // Un commit que empiece por guion no puede colarse como opción de git
     assert!(vali_app::run_files(dir.path(), "--output=x").is_empty());
 }
+
+#[test]
+fn a_subfolder_of_a_repository_is_warned_because_the_whole_repository_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    let inner = dir.path().join("servicio");
+    std::fs::create_dir_all(inner.join(".vali-pipeline")).unwrap();
+    std::fs::write(inner.join(".vali-pipeline/spec.json"), SPEC).unwrap();
+
+    let warned = |path: &Path| overview(path).unwrap().findings.iter().any(|f| f.text.contains("subcarpeta"));
+
+    assert!(warned(&inner));
+    assert!(!warned(repo(SPEC).path()));
+}

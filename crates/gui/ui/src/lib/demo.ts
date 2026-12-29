@@ -43,7 +43,24 @@ function play(onMessage: (message: RunMessage) => void) {
   }, 500);
 }
 
+const commit = (id: string, subject: string, author: string) => ({ commit: id, subject, author, at: 1_798_400_000 });
+const waiting = ["valida notas repetidas", "reconecta a Postgres", "ruta de salud", "índice único", "notas en Postgres", "imagen base nueva"];
+
 export const demo: Bridge = {
+  listEnvironments: async () => [
+    {
+      name: "dev",
+      branch: "main",
+      protected: false,
+      kind: "AWS ECS",
+      place: "us-east-1",
+      current: commit("91be04d", "ruta de salud", "Ana Ruiz"),
+      previous: commit("7a10c3f", "notas en Postgres", "Lía Paz"),
+      pending: waiting.map((subject, i) => commit(`4f2c9a${i}`, subject, i % 2 ? "Juan Mora" : "Ana Ruiz")),
+      steps: ["calidad", "publicar", "infraestructura", "migrar", "desplegar", "prueba de humo", "avisar", "etiquetar", "limpiar"],
+    },
+    { name: "prod", branch: "main", protected: true, kind: "AWS ECS", place: "us-east-1", current: null, previous: null, pending: [], steps: ["calidad", "desplegar"] },
+  ],
   initialRepo: async () => "C:/demo/demo-api",
   pickRepo: async () => "C:/demo/demo-api",
   openRepo: async () => ({

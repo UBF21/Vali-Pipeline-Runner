@@ -34,6 +34,25 @@ export interface StageLog {
   depends_on: string[];
 }
 
+export interface Commit {
+  commit: string;
+  subject: string;
+  author: string;
+  at: number;
+}
+
+export interface EnvironmentView {
+  name: string;
+  branch: string;
+  protected: boolean;
+  kind: string;
+  place: string;
+  current: Commit | null;
+  previous: Commit | null;
+  pending: Commit[];
+  steps: string[];
+}
+
 export type RunMessage = { kind: "line"; text: string } | { kind: "finished"; code: number | null };
 
 export interface Bridge {
@@ -43,6 +62,7 @@ export interface Bridge {
   listRuns(path: string): Promise<RunView[]>;
   runLog(path: string, run: number): Promise<StageLog[]>;
   runFiles(path: string, commit: string): Promise<FileChange[]>;
+  listEnvironments(path: string): Promise<EnvironmentView[]>;
   startRun(path: string, event: string, onMessage: (message: RunMessage) => void): Promise<void>;
   cancelRun(): Promise<void>;
 }
@@ -54,6 +74,7 @@ const tauri: Bridge = {
   listRuns: (path) => invoke("list_runs", { path }),
   runLog: (path, run) => invoke("run_log", { path, run }),
   runFiles: (path, commit) => invoke("run_files", { path, commit }),
+  listEnvironments: (path) => invoke("list_environments", { path }),
   startRun: (path, event, onMessage) => {
     const channel = new Channel<RunMessage>();
     channel.onmessage = onMessage;

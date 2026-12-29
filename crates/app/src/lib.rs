@@ -77,13 +77,17 @@ pub fn overview(repo: &Path) -> Result<Overview, String> {
     let spec = load(repo)?;
     let findings = validate(&spec);
     let valid = !has_errors(&findings);
-    let findings = findings
+    let mut findings: Vec<FindingView> = findings
         .into_iter()
         .map(|f| {
             let level = if f.level == Level::Error { "error" } else { "warning" };
             FindingView { level, text: f.to_string() }
         })
         .collect();
+    if commit::is_subfolder(repo) {
+        let text = "Esta carpeta es una subcarpeta de un repo: se ejecutará el repo entero, no solo ella.";
+        findings.push(FindingView { level: "warning", text: text.into() });
+    }
     let stages = spec
         .stages
         .iter()

@@ -1,0 +1,96 @@
+import { Check, Copy, Undo2 } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import type { Bridge, EnvironmentView } from "@/lib/bridge";
+
+import { Line } from "./environments/Line";
+import { Trip } from "./environments/Trip";
+
+/** Desplegar y volver atrás escriben en el ambiente: la ventana da el comando, no lo ejecuta. */
+function command(action: "deploy" | "rollback", path: string, environment: EnvironmentView): string {
+  const confirm = environment.protected ? ` --confirm ${environment.name}` : "";
+  return `vali-pipeline ${action} --repo "${path}" --environment ${environment.name}${confirm}`;
+}
+
+function CopyCommand({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => void navigator.clipboard.writeText(text).then(() => setCopied(true));
+  return (
+    <div className="mt-2 flex items-center gap-2 rounded-lg bg-[#0e0f14] py-1 pr-1 pl-3 text-[#e8e8ee]">
+      <code className="min-w-0 flex-1 truncate font-mono text-xs" title={text}>{text}</code>
+      <Button variant="ghost" size="icon" className="text-[#e8e8ee] hover:bg-[#262833] hover:text-white" onClick={copy} aria-label="Copiar el comando">
+        {copied ? <Check /> : <Copy />}
+      </Button>
+    </div>
+  );
+}
+
+function Pending({ environment }: { environment: EnvironmentView }) {
+  const { pending, current } = environment;
+  return (
+    <section aria-label="Por llegar" className="scroll-thin min-w-0 overflow-auto px-12 py-4">
+      <h3 className="m-0 mb-2 text-base font-bold">Viajan a {environment.name} <span className="text-xs font-normal text-muted-foreground">{pending.length} commits</span></h3>
+      {!pending.length && <p className="m-0 text-muted-foreground">{current ? "Está al día con la rama." : "Nunca se ha desplegado desde este equipo."}</p>}
+      {pending.map((commit) => (
+        <div key={commit.commit} className="flex items-center gap-3 border-t border-border py-2">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold">{commit.author.split(" ").map((p) => p[0]).join("").slice(0, 2)}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{commit.subject}</span>
+            <span className="block text-xs text-muted-foreground">{commit.author}, {new Date(commit.at * 1000).toLocaleString()}</span>
+          </span>
+          <span className="rounded-md border border-border px-2 font-mono text-xs">{commit.commit}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Actions({ path, environment }: { path: string; environment: EnvironmentView }) {
+  const { previous, current } = environment;
+  return (
+    <section aria-label="Desplegar y volver atrás" className="border-l border-border px-8 py-4">
+      <h3 className="m-0 text-base font-bold">Llevar a {environment.name}</h3>
+      <p className="m-0 text-xs text-muted-foreground">Despliega la rama {environment.branch}. Córrelo en una terminal.</p>
+      <CopyCommand key={`deploy-${environment.name}`} text={command("deploy", path, environment)} />
+      <h3 className="m-0 mt-6 flex items-center gap-2 text-base font-bold"><Undo2 size={16} /> Marcha atrás</h3>
+      {previous && current ? (
+        <>
+          <p className="m-0 text-xs text-muted-foreground">De sha-{current.commit} a <span className="font-mono text-bad">sha-{previous.commit}</span>, sin reconstruir. Las migraciones no se deshacen.</p>
+          <CopyCommand key={`rollback-${environment.name}`} text={command("rollback", path, environment)} />
+        </>
+      ) : (
+        <p className="m-0 text-xs text-muted-foreground">No hay una versión anterior registrada.</p>
+      )}
+    </section>
+  );
+}
+
+function useEnvironments(bridge: Bridge, path: string) {
+  const [environments, setEnvironments] = useState<EnvironmentView[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    bridge.listEnvironments(path).then(setEnvironments, (e) => setError(String(e)));
+  }, [bridge, path]);
+  return { environments, error };
+}
+
+export function Environments({ bridge, path }: { bridge: Bridge; path: string }) {
+  const { environments, error } = useEnvironments(bridge, path);
+  const [selected, setSelected] = useState(0);
+  if (error) return <p role="alert" className="px-12 text-bad">{error}</p>;
+  if (!environments) return null;
+  const environment = environments[selected];
+  if (!environment) return <p className="px-12 text-muted-foreground">El spec no declara ambientes.</p>;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <h1 className="m-0 px-12 pt-2 font-display text-3xl font-extrabold">Dónde está cada cambio</h1>
+      <Line environments={environments} selected={selected} onSelect={setSelected} />
+      <Trip steps={environment.steps} />
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
+        <Pending environment={environment} />
+        <Actions path={path} environment={environment} />
+      </div>
+    </div>
+  );
+}

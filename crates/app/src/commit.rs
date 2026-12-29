@@ -25,6 +25,11 @@ fn git(repo: &Path, args: &[&str]) -> Option<String> {
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// La carpeta está dentro de un repo, pero no es su raíz.
+pub(crate) fn is_subfolder(repo: &Path) -> bool {
+    git(repo, &["rev-parse", "--show-prefix"]).is_some_and(|prefix| !prefix.trim().is_empty())
+}
+
 /// El commit viene de la base del repo: solo se acepta si es un hash.
 fn is_hash(commit: &str) -> bool {
     !commit.is_empty() && commit.chars().all(|c| c.is_ascii_hexdigit())
