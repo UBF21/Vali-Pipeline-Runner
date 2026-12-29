@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
+import { entrance } from "@/lib/entrance";
 import { type Edge, layout, type MetroLayout, ORIGIN, type Station } from "@/lib/layout";
 import type { Stage, StageStatus } from "@/lib/run";
 import { clock, LOOK, stageIcon } from "@/lib/status";
@@ -94,9 +95,7 @@ function StationButton({ stage, selected, onSelect }: Pick<StationProps, "stage"
         key={stage.status}
         className="flex size-10 items-center justify-center rounded-full"
         style={disc(stage.status, selected)}
-        initial={{ scale: 0.6, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: "spring", duration: 0.45, bounce: 0.3 }}
+        {...entrance(stage.status)}
       >
         <Icon size={20} strokeWidth={2} />
       </motion.span>
