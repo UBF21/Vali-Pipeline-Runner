@@ -5,7 +5,7 @@ import { type Edge, layout, type MetroLayout, ORIGIN, type Station } from "@/lib
 import type { Stage, StageStatus } from "@/lib/run";
 import { clock, LOOK, stageIcon } from "@/lib/status";
 
-import { Burst, LitTrack, Running, tone, volume } from "./StationFx";
+import { Burst, LitTrack, Running, veil } from "./StationFx";
 
 interface Props {
   stages: Stage[];
@@ -39,7 +39,8 @@ function Track({ edge, status }: { edge: Edge; status: StageStatus }) {
   const lit = status !== "waiting" && status !== "skipped";
   return (
     <g>
-      <path d={edge.path} stroke="var(--rail)" strokeWidth={12} strokeDasharray={status === "skipped" ? "1 20" : undefined} />
+      <path d={edge.path} stroke="var(--background)" strokeWidth={14} />
+      <path d={edge.path} stroke="var(--rail)" strokeWidth={8} strokeDasharray={status === "skipped" ? "1 16" : undefined} />
       {lit && <LitTrack path={edge.path} color={LOOK[status].color} running={status === "running"} />}
     </g>
   );
@@ -58,19 +59,23 @@ interface StationProps {
   onSelect: (name: string) => void;
 }
 
-/** La estación rellena dice algo: está en marcha, acabó mal o es la elegida. */
-function paint(status: StageStatus, selected: boolean) {
+/** El disco del centro: pleno si pide atención, en tono suave si ya pasó, vacío si no ha corrido. */
+function disc(status: StageStatus, selected: boolean) {
   const { color } = LOOK[status];
-  const solid = status !== "waiting" && (selected || status !== "passed");
-  const quiet = status === "waiting" ? "var(--muted-foreground)" : color;
+  if (status === "waiting") return { background: "transparent", color: "var(--muted-foreground)" };
+  if (status === "skipped") return { background: veil(color, 10), color };
+  if (status === "passed" && !selected) return { background: veil(color, 14), color };
+  return { background: color, color: "#ffffff" };
+}
+
+/** El aro de fuera y, alrededor, un velo del mismo color que da la profundidad. */
+function frame(status: StageStatus, selected: boolean) {
+  const { color } = LOOK[status];
+  const halo = status === "waiting" || status === "skipped" ? "transparent" : veil(color, selected ? 20 : 9);
   return {
-    borderColor: color,
-    background: solid ? volume(color) : "var(--background)",
-    color: solid ? "#ffffff" : quiet,
-    boxShadow: [
-      selected ? `0 0 0 7px ${tone.veil(color, 26)}, 0 0 0 14px ${tone.veil(color, 11)}` : "",
-      solid ? `0 8px 18px ${tone.veil(color, 45)}, inset 0 -3px 6px rgba(0,0,0,.18)` : "0 4px 12px rgba(31,35,40,.10)",
-    ].filter(Boolean).join(", "),
+    border: `2px ${status === "skipped" ? "dashed" : "solid"} ${color}`,
+    background: "var(--background)",
+    boxShadow: `0 0 0 ${selected ? 9 : 6}px ${halo}`,
   };
 }
 
@@ -83,11 +88,18 @@ function StationButton({ stage, selected, onSelect }: Pick<StationProps, "stage"
       onClick={() => onSelect(stage.name)}
       aria-label={`${stage.name}: ${look.label}`}
       aria-pressed={selected}
-      className="relative flex size-14 items-center justify-center rounded-full border-[6px] focus-visible:outline-2 focus-visible:outline-ring"
-      style={paint(stage.status, selected)}
+      className="relative flex size-14 items-center justify-center rounded-full transition-shadow duration-200 focus-visible:outline-2 focus-visible:outline-ring"
+      style={frame(stage.status, selected)}
     >
-      <motion.span key={stage.status} initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={{ type: "spring", duration: 0.4, bounce: 0.35 }}>
-        <Icon size={22} strokeWidth={2.4} />
+      <motion.span
+        key={stage.status}
+        className="flex size-10 items-center justify-center rounded-full"
+        style={disc(stage.status, selected)}
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: "spring", duration: 0.45, bounce: 0.3 }}
+      >
+        <Icon size={20} strokeWidth={2} />
       </motion.span>
     </button>
   );

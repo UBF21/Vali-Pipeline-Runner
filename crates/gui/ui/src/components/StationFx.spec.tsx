@@ -2,17 +2,16 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { LitTrack, Running, tone, volume } from "./StationFx";
+import { LitTrack, Running, veil } from "./StationFx";
 
 describe("StationFx", () => {
   afterEach(cleanup);
 
-  it("saca los subtonos del mismo color", () => {
-    expect(tone.light("red")).toContain("red 62%, white");
-    expect(volume("red")).toContain(tone.deep("red"));
+  it("saca los tonos del mismo color", () => {
+    expect(veil("red", 10)).toBe("color-mix(in srgb, red 10%, transparent)");
   });
 
-  it("una vía en marcha lleva además el destello y los puntos", () => {
+  it("una vía en marcha lleva además el tramo que la recorre", () => {
     const paths = (running: boolean) =>
       render(
         <svg>
@@ -20,7 +19,7 @@ describe("StationFx", () => {
         </svg>,
       ).container.querySelectorAll("path").length;
 
-    expect([paths(false), paths(true)]).toEqual([3, 5]);
+    expect([paths(false), paths(true)]).toEqual([1, 2]);
   });
 
   it("los adornos de la estación no se anuncian al lector de pantalla", () => {
