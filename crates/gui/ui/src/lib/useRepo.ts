@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Usual } from "@/components/RightNow";
 
 import type { Bridge, Overview, RunView } from "./bridge";
 
 async function usualTimes(bridge: Bridge, path: string, runs: RunView[]): Promise<Usual> {
-  const last = runs.find((run) => run.result === "correcta");
+  // Un despliegue no dice cuánto tarda el CI
+  const last = runs.find((run) => run.result === "correcta" && !/^(deploy|rollback) /.test(run.event));
   if (!last) return {};
   const stages = await bridge.runLog(path, last.id);
   return Object.fromEntries(stages.map((s) => [s.name, s.seconds]));
@@ -15,14 +16,23 @@ async function usualTimes(bridge: Bridge, path: string, runs: RunView[]): Promis
 function useHistory(bridge: Bridge, onError: (error: string) => void) {
   const [runs, setRuns] = useState<RunView[]>([]);
   const [usual, setUsual] = useState<Usual>({});
+  /** El último repo pedido: la respuesta de otro llega tarde y no vale. */
+  const asked = useRef("");
 
   const refresh = async (repo: string) => {
+    if (asked.current !== repo) {
+      asked.current = repo;
+      setRuns([]);
+      setUsual({});
+    }
     try {
       const listed = await bridge.listRuns(repo);
+      if (asked.current !== repo) return;
       setRuns(listed);
-      setUsual(await usualTimes(bridge, repo, listed));
+      const times = await usualTimes(bridge, repo, listed);
+      if (asked.current === repo) setUsual(times);
     } catch (e) {
-      onError(String(e));
+      if (asked.current === repo) onError(String(e));
     }
   };
   return { runs, usual, refresh };

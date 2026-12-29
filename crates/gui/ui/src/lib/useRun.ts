@@ -69,22 +69,28 @@ function useProgress() {
 export function useRun(bridge: Bridge) {
   const { run, add, clear } = useLines();
   const progress = useProgress();
+  const cancelled = useRef(false);
   const receive = (message: RunMessage) => {
     if (message.kind === "line") return add(message.text);
+    add(JSON.stringify({ type: "exited" }));
     progress.end("done", outcome(message.code));
   };
   /** Arranca cualquier cosa que la CLI cuente como eventos. */
   const launch = async (begin: (onMessage: (message: RunMessage) => void) => Promise<void>) => {
     clear();
+    cancelled.current = false;
     progress.begin();
     try {
       await begin(receive);
+      // Se pidió cancelar antes de que hubiera algo que cancelar
+      if (cancelled.current) await bridge.cancelRun();
     } catch (error) {
       progress.end("idle", String(error));
     }
   };
   const start = (path: string, event: string) => launch((onMessage) => bridge.startRun(path, event, onMessage));
   const cancel = () => {
+    cancelled.current = true;
     progress.setState("cancelling");
     void bridge.cancelRun();
   };

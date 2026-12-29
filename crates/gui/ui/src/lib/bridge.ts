@@ -50,7 +50,9 @@ export interface EnvironmentView {
   current: Commit | null;
   previous: Commit | null;
   pending: Commit[];
+  compared: boolean;
   steps: string[];
+  problem: string | null;
 }
 
 export interface Reach {

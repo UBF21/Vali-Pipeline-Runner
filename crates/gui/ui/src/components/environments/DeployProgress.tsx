@@ -4,7 +4,7 @@ import type { useRun } from "@/lib/useRun";
 /** El avance de un despliegue: cada stage con su estado y las últimas líneas que escribió. */
 export function DeployProgress({ deploy }: { deploy: ReturnType<typeof useRun> }) {
   const { stages, notices } = deploy.run;
-  const active = stages.find((s) => s.status === "running") ?? stages.find((s) => s.status === "failed");
+  const active = stages.find((s) => s.status === "running") ?? stages.find((s) => s.status === "failed" || s.status === "timedOut");
   const lines = [...notices, ...(active?.steps.at(-1)?.lines ?? [])].slice(-6);
   return (
     <section aria-label="Despliegue" aria-live="polite" className="shrink-0 border-b border-border px-12 py-3">

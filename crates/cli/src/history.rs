@@ -56,6 +56,7 @@ impl Recorder {
     }
 
     /// Solo en repos que usan la herramienta: no crea carpetas en repos ajenos.
+    /// Un fallo al guardar se avisa: en un despliegue, la versión puesta queda sin registrar.
     pub fn save(
         self,
         plan: &ExecutionPlan,

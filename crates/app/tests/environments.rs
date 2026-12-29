@@ -130,3 +130,18 @@ fn the_deploy_command_only_takes_known_actions_and_environments() {
     assert!(command("clean", "oficina", None).is_err());
     assert!(command("deploy", "--force-local", None).is_err());
 }
+
+#[test]
+fn a_branch_that_cannot_be_compared_is_not_reported_as_up_to_date() {
+    let dir = repo();
+    let first = commit(dir.path(), "uno");
+    record(dir.path(), &first, "deploy oficina", true);
+    git(dir.path(), &["branch", "-m", "otra"]);
+
+    let view = environments(dir.path()).unwrap().remove(0);
+
+    assert!(!view.compared && view.pending.is_empty());
+
+    git(dir.path(), &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    assert!(environments(dir.path()).unwrap().remove(0).compared, "vale la rama del remoto");
+}

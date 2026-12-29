@@ -75,6 +75,12 @@ describe("applyLines", () => {
     expect(run.stages[1]?.status).toBe("skipped");
   });
 
+  it("si el proceso muere sin decir cómo acabó, nada queda en marcha", () => {
+    const run = applyLines(emptyRun, [plan, line({ type: "stageStarted", stage: "uno" }), line({ type: "exited" })], 0);
+
+    expect(run.stages.map((s) => s.status)).toEqual(["failed", "skipped"]);
+  });
+
   it("no crece sin límite con un paso ruidoso", () => {
     const noisy = Array.from({ length: KEPT_LINES + 10 }, (_, i) => line({ type: "output", stage: "uno", line: `${i}` }));
 

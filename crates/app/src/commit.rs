@@ -44,14 +44,19 @@ pub struct Commit {
 }
 
 /// Lo que `branch` tiene de más respecto de `from`.
-pub(crate) fn between(repo: &Path, from: &str, branch: &str, limit: usize) -> Vec<Commit> {
+/// `None` si no se puede comparar: no es lo mismo que no tener nada pendiente.
+pub(crate) fn between(repo: &Path, from: &str, branch: &str, limit: usize) -> Option<Vec<Commit>> {
     // La rama viene del spec: no puede parecer una opción de git
     if !is_hash(from) || branch.starts_with('-') {
-        return Vec::new();
+        return None;
     }
-    let range = format!("{from}..{branch}");
     let limit = format!("--max-count={limit}");
-    let text = git(repo, &["log", &limit, "--format=%h%x00%s%x00%an%x00%at", &range, "--"]).unwrap_or_default();
+    let log = |to: &str| {
+        let range = format!("{from}..{to}");
+        git(repo, &["log", &limit, "--format=%h%x00%s%x00%an%x00%at", &range, "--"])
+    };
+    // Un clon puede tener la rama del ambiente solo como remota
+    let text = log(branch).or_else(|| log(&format!("origin/{branch}")))?;
     let commit = |line: &str| {
         let mut parts = line.split('\0');
         Some(Commit {
@@ -61,7 +66,7 @@ pub(crate) fn between(repo: &Path, from: &str, branch: &str, limit: usize) -> Ve
             at: parts.next()?.parse().ok()?,
         })
     };
-    text.lines().filter_map(commit).collect()
+    Some(text.lines().filter_map(commit).collect())
 }
 
 /// `commit` está contenido en `other`.

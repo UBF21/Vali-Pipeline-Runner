@@ -45,6 +45,8 @@ interface Events {
   stepFinished: { stage: string; ok: boolean; seconds: number };
   stageProblem: { stage: string; message: string };
   stageFinished: { stage: string; status: StageStatus; seconds: number };
+  /** Lo añade la aplicación cuando el proceso termina, haya dicho o no cómo. */
+  exited: object;
   finished: { result: NonNullable<Run["result"]>; stages: { name: string; status: StageStatus }[] };
 }
 
@@ -133,6 +135,13 @@ const HANDLERS: Handlers = {
   stageFinished: onStage<Events["stageFinished"]>((stage, { status, seconds }) =>
     Object.assign(stage, { status, seconds }),
   ),
+  exited: (draft) => {
+    const left: Partial<Record<StageStatus, StageStatus>> = { running: "failed", waiting: "skipped" };
+    for (const { name, status } of draft.stages) {
+      const end = left[status];
+      if (end) Object.assign(draft.stage(name) ?? {}, { status: end });
+    }
+  },
   finished: (draft, event) => {
     draft.result = event.result;
     for (const end of event.stages) Object.assign(draft.stage(end.name) ?? {}, { status: end.status });

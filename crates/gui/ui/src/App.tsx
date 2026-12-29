@@ -61,9 +61,10 @@ interface TitleProps {
   event: string;
   onEvent: (event: string) => void;
   onRun: () => void;
+  locked: boolean;
 }
 
-function Title({ run, valid, event, onEvent, onRun }: TitleProps) {
+function Title({ run, valid, event, onEvent, onRun, locked }: TitleProps) {
   const done = run.run.stages.filter((s) => s.status === "passed" || s.status === "reported").length;
   return (
     <div className="flex flex-wrap items-center gap-8 px-12 pt-2">
@@ -85,7 +86,7 @@ function Title({ run, valid, event, onEvent, onRun }: TitleProps) {
             <Square /> {run.state === "cancelling" ? "Cancelando…" : "Cancelar corrida"}
           </Button>
         ) : (
-          <Button className="self-center rounded-full font-bold" onClick={onRun} disabled={!valid}><Play /> Correr</Button>
+          <Button className="self-center rounded-full font-bold" onClick={onRun} disabled={!valid || locked}><Play /> Correr</Button>
         )}
       </div>
     </div>
@@ -96,9 +97,11 @@ interface PipelineProps {
   bridge: Bridge;
   repo: ReturnType<typeof useRepo>;
   onBusy: (busy: boolean) => void;
+  /** Hay algo corriendo en la otra pestaña: solo una cosa a la vez. */
+  locked: boolean;
 }
 
-function Pipeline({ bridge, repo, onBusy }: PipelineProps) {
+function Pipeline({ bridge, repo, onBusy, locked }: PipelineProps) {
   const run = useRun(bridge);
   useEffect(() => onBusy(run.busy), [run.busy, onBusy]);
   const [event, setEvent] = useState("pullRequest");
@@ -117,7 +120,7 @@ function Pipeline({ bridge, repo, onBusy }: PipelineProps) {
 
   return (
     <main className="relative flex min-h-0 flex-1 flex-col">
-      <Title run={run} valid={overview.valid} event={event} onEvent={(e) => { setEvent(e); run.reset(); }} onRun={() => void run.start(repo.path, event)} />
+      <Title locked={locked} run={run} valid={overview.valid} event={event} onEvent={(e) => { setEvent(e); run.reset(); }} onRun={() => void run.start(repo.path, event)} />
       <Findings overview={overview} />
       <div className="scroll-thin min-h-0 flex-1 overflow-auto pb-24">
         {!stages.length && <p className="px-12 text-muted-foreground">Ningún stage corre con este evento.</p>}
@@ -129,16 +132,34 @@ function Pipeline({ bridge, repo, onBusy }: PipelineProps) {
   );
 }
 
-function Body({ bridge, repo, view, onBusy }: PipelineProps & { view: View }) {
+interface BodyProps {
+  bridge: Bridge;
+  repo: ReturnType<typeof useRepo>;
+  view: View;
+  running: boolean;
+  deploying: boolean;
+  onRunning: (busy: boolean) => void;
+  onDeploying: (busy: boolean) => void;
+}
+
+function Body({ bridge, repo, view, running, deploying, onRunning, onDeploying }: BodyProps) {
   if (!repo.overview) return <p className="px-12 text-muted-foreground">Abre la carpeta de un repo que tenga `.vali-pipeline/spec.json`.</p>;
   return (
     <>
       {/* Oculta en lugar de desmontada: una corrida en marcha no se pierde al mirar el historial */}
-      <div className={cn("flex min-h-0 flex-1 flex-col", view !== "pipeline" && "hidden")}><Pipeline key={repo.path} bridge={bridge} repo={repo} onBusy={onBusy} /></div>
+      <div className={cn("flex min-h-0 flex-1 flex-col", view !== "pipeline" && "hidden")}><Pipeline key={repo.path} bridge={bridge} repo={repo} onBusy={onRunning} locked={deploying} /></div>
       {view === "history" && <History bridge={bridge} path={repo.path} runs={repo.runs} />}
       {/* También oculta en lugar de desmontada: un despliegue en marcha no se pierde al cambiar de pestaña */}
       <div className={cn("flex min-h-0 flex-1 flex-col", view !== "environments" && "hidden")}>
-        <Environments key={repo.path} bridge={bridge} path={repo.path} onBusy={onBusy} visible={view === "environments"} />
+        <Environments
+          key={repo.path}
+          bridge={bridge}
+          path={repo.path}
+          onBusy={onDeploying}
+          locked={running}
+          onDeployed={() => void repo.refresh(repo.path)}
+          visible={view === "environments"}
+        />
       </div>
     </>
   );
@@ -148,13 +169,14 @@ export function App({ bridge }: { bridge: Bridge }) {
   const repo = useRepo(bridge);
   const [view, setView] = useState<View>("pipeline");
   const [running, setRunning] = useState(false);
+  const [deploying, setDeploying] = useState(false);
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex h-screen flex-col">
-        <Header name={repo.overview?.name} view={view} onView={setView} onPick={() => void repo.pick()} busy={running} />
+        <Header name={repo.overview?.name} view={view} onView={setView} onPick={() => void repo.pick()} busy={running || deploying} />
         {repo.error && <p role="alert" className="px-12 text-bad">{repo.error}</p>}
-        <Body bridge={bridge} repo={repo} view={view} onBusy={setRunning} />
+        <Body bridge={bridge} repo={repo} view={view} running={running} deploying={deploying} onRunning={setRunning} onDeploying={setDeploying} />
       </div>
     </MotionConfig>
   );

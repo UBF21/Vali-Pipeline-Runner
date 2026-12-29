@@ -11,7 +11,7 @@ use crate::commit::{self, Commit};
 use crate::{history, load};
 
 /// Cuanto guarda el historial: un despliegue viejo sigue siendo el que está puesto.
-const ALL_RUNS: i64 = 100;
+const ALL_RUNS: i64 = 100_000;
 const PENDING_SHOWN: usize = 50;
 
 #[derive(Debug, Serialize)]
@@ -26,8 +26,12 @@ pub struct EnvironmentView {
     pub previous: Option<Deployed>,
     /// Commits de la rama que todavía no llegaron, del más reciente al más antiguo.
     pub pending: Vec<Commit>,
+    /// `false` si git no pudo comparar la rama con lo desplegado.
+    pub compared: bool,
     /// Los stages que recorre un despliegue.
     pub steps: Vec<String>,
+    /// Por qué no hay recorrido, cuando el spec no permite armarlo.
+    pub problem: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -97,12 +101,14 @@ pub fn environments(repo: &Path) -> Result<Vec<EnvironmentView>, String> {
     let view = |environment: &Environment| {
         let stack = versions(&runs, &environment.name);
         let current = stack.last().map(deployed);
-        let pending = current
-            .as_ref()
-            .map(|c| commit::between(repo, &c.commit, &environment.branch, PENDING_SHOWN))
-            .unwrap_or_default();
+        let between = current.as_ref().map(|c| commit::between(repo, &c.commit, &environment.branch, PENDING_SHOWN));
+        let compared = !matches!(between, Some(None));
+        let pending = between.flatten().unwrap_or_default();
         let (kind, place) = place(environment);
-        let plan = compile_deploy(&spec, &environment.name).ok();
+        let (steps, problem) = match compile_deploy(&spec, &environment.name) {
+            Ok(plan) => (plan.stages.into_iter().map(|s| s.name).collect(), None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        };
         EnvironmentView {
             name: environment.name.clone(),
             branch: environment.branch.clone(),
@@ -112,7 +118,9 @@ pub fn environments(repo: &Path) -> Result<Vec<EnvironmentView>, String> {
             previous: stack.iter().rev().nth(1).map(deployed),
             current,
             pending,
-            steps: plan.map(|p| p.stages.into_iter().map(|s| s.name).collect()).unwrap_or_default(),
+            compared,
+            steps,
+            problem,
         }
     };
     Ok(spec.environments.iter().map(view).collect())

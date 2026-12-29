@@ -115,8 +115,12 @@ impl RunStore for SqliteStore {
                     insert_stage(connection, id, stage)?;
                 }
                 let oldest = i64::from(id) - KEPT_RUNS;
-                diesel::delete(runs::table.filter(runs::id.le(i32::try_from(oldest).unwrap_or(0))))
-                    .execute(connection)?;
+                // Los despliegues se quedan: son lo único que dice qué hay puesto en cada ambiente
+                let stale = runs::id
+                    .le(i32::try_from(oldest).unwrap_or(0))
+                    .and(runs::event.not_like("deploy %"))
+                    .and(runs::event.not_like("rollback %"));
+                diesel::delete(runs::table.filter(stale)).execute(connection)?;
                 QueryResult::Ok(id)
             })
             .map_err(failed)
@@ -196,6 +200,18 @@ mod tests {
         assert_eq!(saved.offset_millis, Some(1200));
         assert_eq!(saved.depends_on, ["lint", "tipos"]);
         assert!(store.stages(999).unwrap().is_empty());
+    }
+
+    #[test]
+    fn old_deploys_survive_because_they_say_what_is_in_each_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = SqliteStore::open(&dir.path().join("h.db")).unwrap();
+        let deploy = store.save(&RunRecord { event: "deploy dev".into(), ..record(true) }).unwrap();
+        for _ in 0..KEPT_RUNS {
+            store.save(&record(true)).unwrap();
+        }
+
+        assert!(store.list(false, 1000).unwrap().iter().any(|r| r.id == deploy));
     }
 
     #[test]
