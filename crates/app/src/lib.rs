@@ -1,6 +1,7 @@
 //! Los casos de uso que la GUI comparte con la CLI: leer el spec y el historial, y correr el pipeline.
 
 mod commit;
+mod environments;
 mod session;
 
 use std::path::{Path, PathBuf};
@@ -11,7 +12,8 @@ use vali_core::spec::{Access, Event, PipelineSpec};
 use vali_core::validate::{Level, has_errors, validate};
 use vali_history_sqlite::SqliteStore;
 
-pub use commit::{FileChange, run_files};
+pub use commit::{Commit, FileChange, run_files};
+pub use environments::{Deployed, EnvironmentView, environments};
 pub use session::{Canceller, Session, run_command};
 
 const DIRECTORY: &str = ".vali-pipeline";
@@ -64,11 +66,15 @@ pub struct StageLog {
     pub depends_on: Vec<String>,
 }
 
-/// El spec del repo, con lo que la validación encuentre.
-pub fn overview(repo: &Path) -> Result<Overview, String> {
+fn load(repo: &Path) -> Result<PipelineSpec, String> {
     let path = repo.join(DIRECTORY).join("spec.json");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("no se pudo leer {}: {e}", path.display()))?;
-    let spec = PipelineSpec::from_json(&text).map_err(|e| e.to_string())?;
+    PipelineSpec::from_json(&text).map_err(|e| e.to_string())
+}
+
+/// El spec del repo, con lo que la validación encuentre.
+pub fn overview(repo: &Path) -> Result<Overview, String> {
+    let spec = load(repo)?;
     let findings = validate(&spec);
     let valid = !has_errors(&findings);
     let findings = findings

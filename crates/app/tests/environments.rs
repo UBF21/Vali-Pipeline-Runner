@@ -1,0 +1,97 @@
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::path::Path;
+use std::process::Command;
+
+use vali_app::environments;
+use vali_core::history::{RunRecord, RunStore};
+use vali_history_sqlite::SqliteStore;
+
+const SPEC: &str = r#"{ "schemaVersion": 1, "name": "demo", "triggers": [{ "event": "push" }],
+  "images": [{ "name": "api" }],
+  "environments": [{ "name": "oficina", "branch": "main", "deployEnabled": true,
+    "identity": { "kind": "ssh", "host": "10.0.0.5", "user": "u", "keyPathVariable": "K", "hostKeyFingerprint": "SHA256:x" },
+    "registry": { "kind": "ssh-transfer", "keepVersions": 2 },
+    "target": { "kind": "ssh-compose", "remotePath": "/srv/api", "composeFile": "docker-compose.yml", "service": "api" } }],
+  "stages": [
+    { "name": "calidad", "steps": [{ "run": "true" }] },
+    { "name": "desplegar", "access": "deploy", "dependsOn": ["calidad"], "steps": [{ "action": "DeployApp", "params": { "image": "api" } }] }
+  ] }"#;
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let identity = ["-c", "user.name=Ana Ruiz", "-c", "user.email=ana@example.com"];
+    let output = Command::new("git").arg("-C").arg(dir).args(identity).args(args).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+fn commit(dir: &Path, subject: &str) -> String {
+    git(dir, &["commit", "-q", "--allow-empty", "-m", subject]);
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+fn record(dir: &Path, commit: &str, event: &str, succeeded: bool) {
+    let record = RunRecord {
+        started_at: 10,
+        commit: commit.into(),
+        event: event.into(),
+        succeeded,
+        cancelled: false,
+        stages: Vec::new(),
+    };
+    SqliteStore::open(&dir.join(".vali-pipeline/history.db")).unwrap().save(&record).unwrap();
+}
+
+fn repo() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(".vali-pipeline")).unwrap();
+    std::fs::write(dir.path().join(".vali-pipeline/spec.json"), SPEC).unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    dir
+}
+
+#[test]
+fn an_environment_never_deployed_says_so() {
+    let dir = repo();
+    commit(dir.path(), "inicio");
+
+    let view = environments(dir.path()).unwrap().remove(0);
+
+    assert_eq!((view.name.as_str(), view.kind, view.place.as_str()), ("oficina", "VPS", "10.0.0.5"));
+    assert!(view.current.is_none() && view.previous.is_none() && view.pending.is_empty());
+    assert_eq!(view.steps, ["calidad", "desplegar"]);
+}
+
+#[test]
+fn what_is_deployed_and_what_waits_come_from_the_history_and_git() {
+    let dir = repo();
+    let first = commit(dir.path(), "uno");
+    let second = commit(dir.path(), "dos");
+    record(dir.path(), &first, "deploy oficina", true);
+    record(dir.path(), &second, "deploy oficina", true);
+    record(dir.path(), &second, "deploy oficina", false);
+    record(dir.path(), &second, "deploy otro", true);
+    commit(dir.path(), "tres");
+
+    let view = environments(dir.path()).unwrap().remove(0);
+
+    assert_eq!(view.current.unwrap().subject, "dos");
+    assert_eq!(view.previous.unwrap().subject, "uno");
+    assert_eq!(view.pending.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["tres"]);
+}
+
+#[test]
+fn a_rollback_goes_back_to_the_version_before() {
+    let dir = repo();
+    let first = commit(dir.path(), "uno");
+    let second = commit(dir.path(), "dos");
+    record(dir.path(), &first, "deploy oficina", true);
+    record(dir.path(), &second, "deploy oficina", true);
+    record(dir.path(), &second, "rollback oficina", true);
+
+    let view = environments(dir.path()).unwrap().remove(0);
+
+    assert_eq!(view.current.unwrap().subject, "uno");
+    assert!(view.previous.is_none());
+    assert_eq!(view.pending.len(), 1);
+}
