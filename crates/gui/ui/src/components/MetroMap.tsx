@@ -5,6 +5,8 @@ import { type Edge, layout, type MetroLayout, ORIGIN, type Station } from "@/lib
 import type { Stage, StageStatus } from "@/lib/run";
 import { clock, LOOK, stageIcon } from "@/lib/status";
 
+import { Burst, LitTrack, Running, tone, volume } from "./StationFx";
+
 interface Props {
   stages: Stage[];
   selected: string | null;
@@ -37,32 +39,9 @@ function Track({ edge, status }: { edge: Edge; status: StageStatus }) {
   const lit = status !== "waiting" && status !== "skipped";
   return (
     <g>
-      <path d={edge.path} stroke="var(--rail)" strokeWidth={10} strokeDasharray={status === "skipped" ? "1 20" : undefined} />
-      {lit && (
-        <motion.path
-          d={edge.path}
-          stroke={LOOK[status].color}
-          strokeWidth={10}
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
-        />
-      )}
-      {status === "running" && (
-        <path d={edge.path} stroke="#ffffff" strokeWidth={3} strokeDasharray="2 16" style={{ animation: "flow .9s linear infinite" }} />
-      )}
+      <path d={edge.path} stroke="var(--rail)" strokeWidth={12} strokeDasharray={status === "skipped" ? "1 20" : undefined} />
+      {lit && <LitTrack path={edge.path} color={LOOK[status].color} running={status === "running"} />}
     </g>
-  );
-}
-
-function Pulse({ color }: { color: string }) {
-  return (
-    <motion.span
-      className="absolute inset-0 rounded-full"
-      style={{ background: color }}
-      animate={{ scale: [1, 1.85], opacity: [0.5, 0] }}
-      transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut" }}
-    />
   );
 }
 
@@ -86,9 +65,12 @@ function paint(status: StageStatus, selected: boolean) {
   const quiet = status === "waiting" ? "var(--muted-foreground)" : color;
   return {
     borderColor: color,
-    background: solid ? color : "var(--background)",
+    background: solid ? volume(color) : "var(--background)",
     color: solid ? "#ffffff" : quiet,
-    boxShadow: selected ? `0 0 0 8px color-mix(in srgb, ${color} 22%, transparent)` : "none",
+    boxShadow: [
+      selected ? `0 0 0 7px ${tone.veil(color, 26)}, 0 0 0 14px ${tone.veil(color, 11)}` : "",
+      solid ? `0 8px 18px ${tone.veil(color, 45)}, inset 0 -3px 6px rgba(0,0,0,.18)` : "0 4px 12px rgba(31,35,40,.10)",
+    ].filter(Boolean).join(", "),
   };
 }
 
@@ -120,9 +102,10 @@ function StationMark({ station, stage, selected, now, onSelect }: StationProps) 
       animate={{ scale: 1, opacity: 1, x: stage.status === "failed" ? [0, -7, 6, -4, 2, 0] : 0 }}
       transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
     >
-      {stage.status === "running" && <Pulse color={LOOK[stage.status].color} />}
+      {stage.status === "running" && <Running color={LOOK[stage.status].color} />}
+      {stage.status === "passed" && <Burst color={LOOK[stage.status].color} />}
       <StationButton stage={stage} selected={selected} onSelect={onSelect} />
-      <span className="pointer-events-none absolute top-[-14px] left-[62px] flex items-baseline gap-2 whitespace-nowrap">
+      <span className="pointer-events-none absolute top-[-16px] left-[74px] flex items-baseline gap-2 whitespace-nowrap">
         <span className="font-display text-[18px] font-extrabold">{stage.name}</span>
         <span className="font-mono text-xs text-muted-foreground">{elapsed(stage, now)}</span>
       </span>

@@ -88,6 +88,15 @@ button {
   }
 }
 
+@keyframes glide {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 .scroll-thin {
   scrollbar-width: thin;
   scrollbar-color: #b7c7d4 transparent;
