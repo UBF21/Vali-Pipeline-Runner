@@ -1,5 +1,6 @@
 //! Los casos de uso que la GUI comparte con la CLI: leer el spec y el historial, y correr el pipeline.
 
+mod commit;
 mod session;
 
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use vali_core::spec::{Access, Event, PipelineSpec};
 use vali_core::validate::{Level, has_errors, validate};
 use vali_history_sqlite::SqliteStore;
 
+pub use commit::{FileChange, run_files};
 pub use session::{Canceller, Session, run_command};
 
 const DIRECTORY: &str = ".vali-pipeline";
@@ -46,6 +48,9 @@ pub struct RunView {
     pub commit: String,
     pub event: String,
     pub result: &'static str,
+    pub seconds: f64,
+    pub subject: String,
+    pub author: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -54,6 +59,9 @@ pub struct StageLog {
     pub status: String,
     pub seconds: f64,
     pub log: String,
+    /// Segundos desde que empezó la corrida.
+    pub offset: Option<f64>,
+    pub depends_on: Vec<String>,
 }
 
 /// El spec del repo, con lo que la validación encuentre.
@@ -107,18 +115,32 @@ fn history(repo: &Path) -> Result<Option<SqliteStore>, String> {
 pub fn runs(repo: &Path) -> Result<Vec<RunView>, String> {
     let Some(mut store) = history(repo)? else { return Ok(Vec::new()) };
     let listed = store.list(false, LISTED_RUNS).map_err(|e| e.to_string())?;
-    let view = |run: vali_core::history::RunSummary| RunView {
-        id: run.id,
-        started_at: run.started_at,
-        commit: run.commit.chars().take(7).collect(),
-        event: run.event,
-        result: match (run.cancelled, run.succeeded) {
-            (true, _) => "cancelada",
-            (false, true) => "correcta",
-            (false, false) => "falló",
-        },
+    let mut view = |run: vali_core::history::RunSummary| -> Result<RunView, String> {
+        let seconds = duration(&store.stages(run.id).map_err(|e| e.to_string())?);
+        let (subject, author) = commit::describe(repo, &run.commit);
+        Ok(RunView {
+            id: run.id,
+            seconds,
+            subject,
+            author,
+            started_at: run.started_at,
+            commit: run.commit.chars().take(7).collect(),
+            event: run.event,
+            result: match (run.cancelled, run.succeeded) {
+                (true, _) => "cancelada",
+                (false, true) => "correcta",
+                (false, false) => "falló",
+            },
+        })
     };
-    Ok(listed.into_iter().map(view).collect())
+    listed.into_iter().map(&mut view).collect()
+}
+
+/// Hasta que terminó el último stage; las corridas sin ese dato suman sus stages.
+fn duration(stages: &[vali_core::history::StageRecord]) -> f64 {
+    let ends = stages.iter().filter_map(|s| s.offset_millis.map(|o| o + s.millis));
+    let millis = ends.max().unwrap_or_else(|| stages.iter().map(|s| s.millis).sum());
+    millis as f64 / 1000.0
 }
 
 pub fn run_log(repo: &Path, run_id: i32) -> Result<Vec<StageLog>, String> {
@@ -129,6 +151,8 @@ pub fn run_log(repo: &Path, run_id: i32) -> Result<Vec<StageLog>, String> {
         status: s.status,
         seconds: s.millis as f64 / 1000.0,
         log: s.log,
+        offset: s.offset_millis.map(|o| o as f64 / 1000.0),
+        depends_on: s.depends_on,
     };
     Ok(stages.into_iter().map(view).collect())
 }

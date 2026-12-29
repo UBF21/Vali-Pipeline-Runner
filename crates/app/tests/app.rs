@@ -111,3 +111,64 @@ fn cancelling_closes_the_input_of_the_process() {
     canceller.cancel();
     assert_eq!(waiting.join().unwrap(), Some(0));
 }
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let identity = ["-c", "user.name=Ana Ruiz", "-c", "user.email=ana@example.com"];
+    let output = Command::new("git").arg("-C").arg(dir).args(identity).args(args).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+fn saved_run(dir: &Path, commit: &str, event: &str, stages: Vec<StageRecord>) -> i32 {
+    let record = RunRecord {
+        started_at: 10,
+        commit: commit.into(),
+        event: event.into(),
+        succeeded: true,
+        cancelled: false,
+        stages,
+    };
+    SqliteStore::open(&dir.join(".vali-pipeline/history.db")).unwrap().save(&record).unwrap()
+}
+
+fn stage(name: &str, offset: Option<i64>, millis: i64, depends_on: &[&str]) -> StageRecord {
+    StageRecord {
+        name: name.into(),
+        status: "correcto".into(),
+        millis,
+        log: String::new(),
+        offset_millis: offset,
+        depends_on: depends_on.iter().map(|d| (*d).to_owned()).collect(),
+    }
+}
+
+#[test]
+fn a_run_says_how_long_it_took_and_whose_commit_it_was() {
+    let dir = repo(SPEC);
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    std::fs::write(dir.path().join("notas.js"), "uno\ndos\n").unwrap();
+    git(dir.path(), &["add", "notas.js"]);
+    git(dir.path(), &["commit", "-qm", "valida notas"]);
+    let sha = git(dir.path(), &["rev-parse", "HEAD"]);
+    let stages = vec![stage("calidad", Some(0), 4000, &[]), stage("build", Some(4000), 2000, &["calidad"])];
+    let id = saved_run(dir.path(), &sha, "Push", stages);
+
+    let run = &runs(dir.path()).unwrap()[0];
+    assert_eq!((run.seconds, run.subject.as_str(), run.author.as_str()), (6.0, "valida notas", "Ana Ruiz"));
+    let log = run_log(dir.path(), id).unwrap();
+    assert_eq!((log[1].offset, log[1].depends_on.clone()), (Some(4.0), vec!["calidad".to_owned()]));
+    let files = vali_app::run_files(dir.path(), &sha[..7]);
+    assert_eq!((files[0].path.as_str(), files[0].added, files[0].removed), ("notas.js", 2, 0));
+}
+
+#[test]
+fn without_start_times_or_git_the_history_still_reads() {
+    let dir = repo(SPEC);
+    saved_run(dir.path(), "abc", "Push", vec![stage("calidad", None, 3000, &[]), stage("build", None, 2000, &[])]);
+
+    let run = &runs(dir.path()).unwrap()[0];
+    assert_eq!((run.seconds, run.subject.as_str()), (5.0, ""));
+    assert!(vali_app::run_files(dir.path(), "abc").is_empty());
+    // Un commit que empiece por guion no puede colarse como opción de git
+    assert!(vali_app::run_files(dir.path(), "--output=x").is_empty());
+}

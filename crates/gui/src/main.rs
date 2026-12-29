@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-use vali_app::{Canceller, Overview, RunView, Session, StageLog, run_command};
+use vali_app::{Canceller, FileChange, Overview, RunView, Session, StageLog, run_command};
 
 /// Una sola corrida a la vez; aquí queda cómo cancelarla.
 #[derive(Default)]
@@ -53,6 +53,11 @@ fn list_runs(path: String) -> Result<Vec<RunView>, String> {
 #[tauri::command(async)]
 fn run_log(path: String, run: i32) -> Result<Vec<StageLog>, String> {
     vali_app::run_log(Path::new(&path), run)
+}
+
+#[tauri::command(async)]
+fn run_files(path: String, commit: String) -> Vec<FileChange> {
+    vali_app::run_files(Path::new(&path), &commit)
 }
 
 /// La CLI que acompaña a la aplicación; `VALI_PIPELINE_BIN` permite usar otra.
@@ -110,6 +115,7 @@ fn main() {
             open_repo,
             list_runs,
             run_log,
+            run_files,
             start_run,
             cancel_run
         ])
