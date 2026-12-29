@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Secretos subidos por error y dependencias con vulnerabilidades conocidas (npm y crates).
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Secretos (gitleaks)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Dependencias de JavaScript (npm audit)
+        working-directory: crates/gui/ui
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Dependencias de Rust (cargo audit)
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Dependencias que añade el Pull Request
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: high
+
+  # El motor, la CLI y los adaptadores, incluidas las pruebas que necesitan Docker.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Formato
+        run: cargo fmt --all --check
+
+      - name: Análisis estático (clippy)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Pruebas
+        run: cargo test
+
+      - name: Pruebas con Docker
+        run: cargo test -p vali-execution-docker -p vali-pipeline-runner -- --ignored --test-threads=1
+
+      - name: La demo pasa en verde y falla con un test roto
+        run: bash pruebas/probar-demo.sh
+
+  # La aplicación de escritorio: interfaz y ventana.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Dependencias de la interfaz
+        working-directory: crates/gui/ui
+        run: npm ci
+
+      - name: Pruebas de la interfaz
+        working-directory: crates/gui/ui
+        run: npm test
+
+      - name: Tipos y compilación de la interfaz
+        working-directory: crates/gui/ui
+        run: npm run build
+
+      - name: Análisis estático de la ventana (clippy)
+        run: cargo clippy -p vali-pipeline-gui -p vali-app --all-targets -- -D warnings
+
+      - name: Pruebas de los casos de uso
+        run: cargo test -p vali-app
+
+      - name: Compilar la aplicación
+        run: cargo build -p vali-pipeline-gui -p vali-pipeline-runner

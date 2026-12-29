@@ -1,0 +1,164 @@
+name: Release
+
+# Al subir un tag de versión (v0.1.0, v1.2.3-beta.1) compila el instalador de Windows y la CLI, y crea la release
+# con sus sumas SHA-256 y la lista de componentes.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Secretos (gitleaks)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Dependencias de Rust (cargo audit)
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  linux:
+    needs: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo test
+      - run: cargo build --release -p vali-pipeline-runner
+      - name: Empaquetar la CLI
+        run: tar -czf vali-pipeline-linux-x64.tar.gz -C target/release vali-pipeline
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cli-linux
+          path: vali-pipeline-linux-x64.tar.gz
+          if-no-files-found: error
+
+  windows:
+    needs: security
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: El tag debe coincidir con la versión del proyecto
+        shell: pwsh
+        run: |
+          $core = $env:TAG.TrimStart('v') -replace '[-+].*$', ''
+          $tauri = (Get-Content crates/gui/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $cargo = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          if ($tauri -ne $core -or $cargo -ne $core) { throw "El tag $env:TAG no coincide: tauri=$tauri cargo=$cargo" }
+          if (-not (Select-String -Path CHANGELOG.md -SimpleMatch "## [$core]" -Quiet)) { throw "CHANGELOG.md no tiene la sección $core" }
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+
+        with:
+
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Interfaz
+        working-directory: crates/gui/ui
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Pruebas de los casos de uso
+        run: cargo test -p vali-app
+
+      # La aplicación ejecuta la CLI que tiene al lado: va dentro del instalador
+      - name: Compilar la CLI
+        shell: pwsh
+        run: |
+          cargo build --release -p vali-pipeline-runner
+          New-Item -ItemType Directory -Force crates/gui/binaries | Out-Null
+          Copy-Item target/release/vali-pipeline.exe crates/gui/binaries/vali-pipeline-x86_64-pc-windows-msvc.exe
+
+      - name: Compilar el instalador
+        working-directory: crates/gui
+        shell: bash
+        run: |
+          npx --yes @tauri-apps/cli@2 build \
+            --config '{"bundle":{"active":true,"targets":["nsis"],"externalBin":["binaries/vali-pipeline"]}}'
+
+      - name: Reunir los archivos
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw "No se generó el instalador." }
+          Copy-Item $setup.FullName release/
+          Compress-Archive target/release/vali-pipeline.exe release/vali-pipeline-windows-x64.zip
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Lista de componentes (SBOM)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: release/sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Sumas y notas
+        run: |
+          (cd release && sha256sum * > SHA256SUMS.txt)
+          version="${TAG#v}"
+          awk -v start="## [${version%%-*}]" 'index($0, start) == 1 { on = 1; next } /^## \[/ { on = 0 } on' CHANGELOG.md > notas.md
+
+      - name: Crear la release
+        run: |
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" release/* --title "Vali-Pipeline-Runner ${TAG#v}" --notes-file notas.md $prerelease

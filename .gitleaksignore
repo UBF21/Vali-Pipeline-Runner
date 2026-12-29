@@ -1,0 +1,2 @@
+# Falso positivo: llave de mentira (contenido "abc") de una prueba del lector de llaves SSH.
+4edf4da15ebbde29739257562334857180308462:crates/provider-ssh/src/lib.rs:private-key:74

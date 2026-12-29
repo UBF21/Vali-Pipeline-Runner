@@ -19,3 +19,4 @@ pruebas/vps/aws/terraform.tfvars
 crates/gui/gen/
 /crates/gui/ui/node_modules/
 /crates/gui/ui/dist/
+/crates/gui/binaries/
