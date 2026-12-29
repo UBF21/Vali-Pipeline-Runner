@@ -123,7 +123,8 @@ mod tests {
         target.name = format!("prueba-{}", std::process::id());
         let first = lock(&target).unwrap();
         assert!(matches!(lock(&target), Err(Exit::Refused)));
-        drop(first);
+        // Explícito: un proceso lanzado por otra prueba puede heredar el archivo un instante y retener el candado
+        first.unlock().unwrap();
         assert!(lock(&target).is_ok());
     }
 }
