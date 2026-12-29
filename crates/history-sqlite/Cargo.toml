@@ -9,7 +9,7 @@ publish.workspace = true
 diesel = { version = "2.4", features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
 diesel_migrations = "2.4"
 # Con SQLite incluido: no depende de que la máquina lo tenga
-libsqlite3-sys = { version = "0.39", features = ["bundled"] }
+libsqlite3-sys = { version = "0.40", features = ["bundled"] }
 vali-core.workspace = true
 
 [dev-dependencies]
