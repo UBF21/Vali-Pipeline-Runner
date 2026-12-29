@@ -81,7 +81,7 @@ export function Environments({ bridge, path }: { bridge: Bridge; path: string })
   if (error) return <p role="alert" className="px-12 text-bad">{error}</p>;
   if (!environments) return null;
   const environment = environments[selected];
-  if (!environment) return <p className="px-12 text-muted-foreground">El spec no declara ambientes.</p>;
+  if (!environment) return <div className="px-12 text-muted-foreground"><p>El spec no declara ambientes.</p><p>Agrega <code className="font-mono">environments</code> a <code className="font-mono">.vali-pipeline/spec.json</code> para ver qué hay desplegado en cada uno.</p></div>;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <h1 className="m-0 px-12 pt-2 font-display text-3xl font-extrabold">Dónde está cada cambio</h1>
